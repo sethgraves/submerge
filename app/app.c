@@ -1,102 +1,116 @@
 /* SPDX-License-Identifier: MPL-2.0
  * Copyright (C) 2026 Seth Graves; built on fm1-base by Charles Vestal */
-/* AMBI-DUB for the FM-1: the app. The browser sketch (Fog Dub Sketch) is the reference for every choice here.
+/* SUBMERGED for the FM-1: the app. The browser sketch (Submerged sketch) is the reference for the sound; the panel
+ * is AMBI-DUB's way of playing (sethgraves/fm1-fog): ride a few knobs like a dub engineer, nothing rides them for you.
  *
- * The chord keeps going on its own; you play it by riding its length, tone and echo, like a dub engineer.
- *   F3 .. B3         pick the chord: the nearest note of the minor pentatonic, with a stab now
- *   C4 and up        the glitch keys, held: C Stutter, D Slow stutter, E Reverse, F Lossy, G Dropout, A Echo throw,
- *                    B Filter dive, C# Slicer (every octave; each Slicer press the next of six patterns)
+ *   K1 FILTER  K2 WATER  K3 ECHO  K4 PRESSURE           the main knobs
+ *   GLO held: the four knobs of the page SELECT picks:
+ *     LOOP   resonance, hit length, layer filter, tape bed (hiss)
+ *     KICK   level, tail, saturation, into the echo
+ *     MIX    the loop's level, the loop into the echo, ticks, sonar pings
+ *     ECHO   time (1/8, dotted 1/8, 1/4, dotted 1/4), darkness, wow, the water's drift
+ *     CLOCK  tempo, swing, wobble speed, output (the soft clip's drive)
+ *   LFO held + a knob: that knob's wobble depth instead of its value (FILTER, WATER, ECHO, PRESSURE, resonance, hit
+ *     length and layer filter wobble; 0: still)
+ *   F3 NOISE  G3 METAL  A3 BUBBLES: tap to latch a layer on or off, hold (past 0.3 s) to play it only while held;
+ *     a layer key held + K1: the layer filter
+ *   Middle C and up: AMBI-DUB's glitch keys, held: C Stutter, D Slow stutter, E Reverse, F Lossy, G Dropout, A Echo
+ *     throw, B Filter dive, C# Slicer (every octave)
+ *   PRESET the chord's shape (GLO + PRESET its octave)  SEQ the pattern  ALGORITHM the root  ARP the kick on / off
+ *   PLAY the pattern on / off (the echo rings on)  SAVE the power-on sound  HOME a meter for testing
  *
- *   K1 LENGTH  K2 TONE  K3 ECHO  K4 HITS;  GLO held: K1 SPACE  K2 HISS  K3 TEMPO  K4 WOBBLE (its speed)
- *   LFO held + a knob: that knob's wobble depth instead of its value (0: still)
- *   ARP the sub kick on / off (GLO + PRESET its level)
- *   PRESET voice: SAW (the sketch's), ORGAN, STRING;  GLO + SELECT swing;  SELECT (the knob printed SELECT) the pad under the stabs (0: off; LFO held: its wobble)
- *   ALGORITHM key  MASTER volume  PLAY the pattern on / off  SEQ the next rhythm (from the next bar)  SAVE power-on sound
- *   HOME (for testing): the busiest moment's CPU since the last press, and any dropouts
- *
- * The keys: their analog readings at the stock depth, counted at the first reading past it, and a key back down
- * within 50 ms of letting go is the same press (a bounce): JAZZBIENT's, found with KEYTEST on the FM-1.
+ * The keys: their analog readings at the stock depth, and a key back down within 50 ms of letting go is the same
+ * press (a bounce): JAZZBIENT's, found with KEYTEST on the FM-1.
  * Part of the unity build (device/unity.c, host/plat_host.c), after lib/touch.c. */
 #include "fastmath.h"
-#include "fog.h"
+#include "sub.h"
 
 /* ------------------------------------------------------------ the knobs --- */
-enum { P_LEN, P_TONE, P_ECHO, P_HITS, P_SPACE, P_HISS, P_TEMPO, P_WSPEED, P_PAD, P_SWING, P_KICK, NP };
-#define NWOB 6                           /* LENGTH .. HISS can wobble, and PAD */
-static int wob_ok(int p) { return p < NWOB || p == P_PAD; }
-static const char *const P_NAME[NP] = {"LENGTH", "TONE", "ECHO", "HITS", "SPACE", "HISS", "TEMPO", "WOBBLE", "PAD", "SWING", "KICK"};
-static const uint8_t P_MIN[NP] = {0, 0, 0, 0, 0, 0, 90, 1, 0, 0, 0}, P_MAX[NP] = {100, 100, 100, 100, 100, 100, 128, 100, 100, 100, 100};
-static const uint8_t P_STEP[NP] = {2, 2, 2, 2, 2, 2, 1, 2, 2, 2, 2};
-static const uint8_t LAYER[2][4] = {{P_LEN, P_TONE, P_ECHO, P_HITS}, {P_SPACE, P_HISS, P_TEMPO, P_WSPEED}};
-
-/* the voices on PRESET (fog.c says what each is) */
-#define NVOICE 3                         /* (the pad voice became the pad layer, on SELECT) */
-static const uint8_t VOICE[NVOICE] = {FD_V_SAW, FD_V_ORGAN, FD_V_PLUCK};
-static const char *const V_NAME[NVOICE] = {"SAW", "ORGAN", "STRING"};
+enum {
+    P_FILTER, P_WATER, P_ECHO, P_PRESSURE, P_RES, P_LEN, P_LFILTER,   /* the ones that wobble */
+    P_HISS, P_KICK, P_TAIL, P_KDRIVE, P_KSEND, P_NOISE, P_NSEND, P_HATS, P_PINGS,
+    P_ETIME, P_DARK, P_WOW, P_MOTION, P_TEMPO, P_SWING, P_WSPEED, P_MASTER, NP
+};
+#define NWOB 7
+static int wob_ok(int p) { return p < NWOB; }
+/* short names (the knob row) and long ones (the messages) */
+static const char *const P_NAME[NP] = {"FILTER", "WATER", "ECHO", "PRESSURE", "RES", "LENGTH", "LAYER", "HISS",
+                                       "LEVEL", "TAIL", "DRIVE", "SEND", "LOOP", "SEND", "TICKS", "PINGS",
+                                       "TIME", "DARK", "WOW", "DRIFT", "TEMPO", "SWING", "WOBBLE", "OUTPUT"};
+static const char *const P_LONG[NP] = {"FILTER", "WATER", "ECHO", "PRESSURE", "RESONANCE", "HIT LENGTH",
+                                       "LAYER FILTER", "TAPE BED", "KICK LEVEL", "KICK TAIL", "KICK SATURATION",
+                                       "KICK INTO ECHO", "LOOP LEVEL", "LOOP INTO ECHO", "TICKS", "SONAR PINGS",
+                                       "ECHO TIME", "ECHO DARKNESS", "ECHO WOW", "WATER DRIFT", "TEMPO", "SWING",
+                                       "WOBBLE SPEED", "OUTPUT"};
+/* the sketch's 0..100, but: tempo 80..140, the echo time its four steps, and the loop into the echo and the echo's
+ * darkness to 150 (both hit the sketch's top: more room, the same scale) */
+static const uint8_t P_MIN[NP] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 80, 0, 1, 0};
+static const uint8_t P_MAX[NP] = {100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 150, 100, 100,
+                                  3, 150, 100, 100, 140, 100, 100, 100};
+static const uint8_t P_STEP[NP] = {2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 1, 2, 2, 2, 1, 2, 2, 2};
+static const uint8_t MAIN[4] = {P_FILTER, P_WATER, P_ECHO, P_PRESSURE};
+#define NPAGE 5
+static const char *const PAGE_NAME[NPAGE] = {"LOOP", "KICK", "MIX", "ECHO", "CLOCK"};
+static const uint8_t PAGE[NPAGE][4] = {{P_RES, P_LEN, P_LFILTER, P_HISS},
+                                       {P_KICK, P_TAIL, P_KDRIVE, P_KSEND},
+                                       {P_NOISE, P_NSEND, P_HATS, P_PINGS},
+                                       {P_ETIME, P_DARK, P_WOW, P_MOTION},
+                                       {P_TEMPO, P_SWING, P_WSPEED, P_MASTER}};
+static const char *const ET_NAME[SB_NETIME] = {"1/8", "DOTTED 1/8", "1/4", "DOTTED 1/4"};
+static const char *const ET_SHORT[SB_NETIME] = {"1/8", "1/8.", "1/4", "1/4."};
+static const char *const OCT_NAME[3] = {"LOW", "MID", "HIGH"};
+static const char *const L_NAME[3] = {"NOISE", "METAL", "BUBBLES"};
 
 /* -------------------------------------------------------------- settings --- */
-#define SET_MAGIC 0x46444234u            /* "FDB4" (FDB1..3, before the kick, the rhythms and the pad: read, carried over) */
+#define SET_MAGIC 0x53554231u            /* "SUB1" */
 typedef struct {
     uint32_t magic;
-    uint8_t key;                         /* 0..11, C..B */
+    uint8_t key;                         /* the root, 0..11, C..B */
     uint8_t run;                         /* the pattern on at power-on */
     uint8_t v[NP];
     uint8_t wob[NP];                     /* 0..100 (the ones wob_ok says) */
-    uint8_t voice;                       /* 0..NVOICE-1 */
-    uint8_t pattern;                     /* the rhythm, 0..FD_NPAT-1 */
-    uint8_t kick;                        /* the kick on (ARP) */
-    uint8_t rsv[1];
+    uint8_t shape, oct, pattern, kick;
+    uint8_t page;                        /* the GLO page */
+    uint8_t rsv[3];
 } settings_t;
-typedef struct {                         /* FDB3's */
-    uint32_t magic;
-    uint8_t key, run, v[10], wob[10], voice, pattern, rsv[2];
-} settings3_t;
-typedef struct {                         /* FDB2's */
-    uint32_t magic;
-    uint8_t key, run, v[9], wob[9], voice, rsv[3];
-} settings2_t;
-typedef struct {                         /* FDB1's */
-    uint32_t magic;
-    uint8_t key, run, v[8], wob[6], voice, rsv[3];
-} settings1_t;
 static settings_t set;
 static uint8_t set_dirty;
 static float live[NP];                   /* the values with their wobble, as the engine hears them */
 
 static void settings_defaults(void)
 {
-    static const uint8_t D[NP] = {40, 38, 62, 35, 45, 40, 107, 20, 40, 0, 50};   /* the sketch's, at 107 bpm; the pad under */
+    /* the sketch's power-on sound */
+    static const uint8_t D[NP] = {45, 40, 45, 55, 55, 45, 55, 35, 80, 35, 40, 10, 70, 60, 35, 30,
+                                  1, 40, 55, 40, 124, 20, 35, 70};
     int i;
     set.magic = SET_MAGIC;
-    set.key = 9;                         /* A minor, the sketch's first */
+    set.key = 5;                         /* F */
     set.run = 1;
-    for (i = 0; i < NP; i++)
+    for (i = 0; i < NP; i++) {
         set.v[i] = D[i];
-    for (i = 0; i < NP; i++)
         set.wob[i] = 0;
-    set.voice = 0;
+    }
+    set.wob[P_FILTER] = 25;              /* the sketch's: FILTER wobbles a little from power-on */
+    set.shape = SB_SHAPE_MIN7;
+    set.oct = 1;
     set.pattern = 0;
-    set.kick = 0;
+    set.kick = 1;
+    set.page = 0;
 }
 
 static int settings_ok(void)
 {
     int i;
-    if (set.magic != SET_MAGIC || set.key > 11 || set.run > 1 || set.voice >= NVOICE || set.pattern >= FD_NPAT || set.kick > 1)
+    if (set.magic != SET_MAGIC || set.key > 11 || set.run > 1 || set.shape >= SB_NSHAPE || set.oct > 2
+        || set.pattern >= SB_NPAT || set.kick > 1 || set.page >= NPAGE)
         return 0;
     for (i = 0; i < NP; i++)
-        if (set.v[i] < P_MIN[i] || set.v[i] > P_MAX[i])
-            return 0;
-    for (i = 0; i < NP; i++)
-        if (set.wob[i] > 100 || (set.wob[i] && !wob_ok(i)))
+        if (set.v[i] < P_MIN[i] || set.v[i] > P_MAX[i] || set.wob[i] > 100 || (set.wob[i] && !wob_ok(i)))
             return 0;
     return 1;
 }
 
-/* the key's root, as the sketch's (A 57, B-flat 58, C 60 .. G 67): A and up sit under C */
-static int root_of(int key) { return key >= 9 ? 48 + key : 60 + key; }
 static const char *const NN[12] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
-static const uint8_t PENTA[5] = {0, 3, 5, 7, 10};
 static void text_cat(char *d, const char *s)
 {
     while (*d)
@@ -106,35 +120,57 @@ static void text_cat(char *d, const char *s)
     *d = 0;
 }
 
+/* the layers: tap to latch, hold to play while held (the sketch's) */
+static uint8_t lat[3], was[3], tweaked[3];
+static uint32_t dn[3];                   /* when its key went down (0: up) */
+
 static void cfg_push(void)               /* the values (with wobble) to the engine */
 {
-    fd_cfg.decay = live[P_LEN];
-    fd_cfg.tone = live[P_TONE];
-    fd_cfg.dub = live[P_ECHO];
-    fd_cfg.busy = live[P_HITS];
-    fd_cfg.space = live[P_SPACE];
-    fd_cfg.hiss = live[P_HISS];
-    fd_cfg.tempo = (float)set.v[P_TEMPO];
-    fd_cfg.root = (uint8_t)root_of(set.key);
-    fd_cfg.run = set.run;
-    fd_cfg.voice = VOICE[set.voice];
-    fd_cfg.pad = live[P_PAD];
-    fd_cfg.swing = (float)set.v[P_SWING];
-    fd_cfg.pattern = set.pattern;
-    fd_cfg.kick = set.kick ? (float)set.v[P_KICK] : 0.0f;
+    int i;
+    sb_cfg.filter = live[P_FILTER];
+    sb_cfg.water = live[P_WATER];
+    sb_cfg.echo = live[P_ECHO];
+    sb_cfg.pressure = live[P_PRESSURE];
+    sb_cfg.res = live[P_RES];
+    sb_cfg.len = live[P_LEN];
+    sb_cfg.lfilter = live[P_LFILTER];
+    sb_cfg.hiss = live[P_HISS];
+    sb_cfg.kick = live[P_KICK];
+    sb_cfg.tail = live[P_TAIL];
+    sb_cfg.kdrive = live[P_KDRIVE];
+    sb_cfg.ksend = live[P_KSEND];
+    sb_cfg.noise = live[P_NOISE];
+    sb_cfg.nsend = live[P_NSEND];
+    sb_cfg.hats = live[P_HATS];
+    sb_cfg.pings = live[P_PINGS];
+    sb_cfg.dark = live[P_DARK];
+    sb_cfg.wow = live[P_WOW];
+    sb_cfg.motion = live[P_MOTION];
+    sb_cfg.swing = live[P_SWING];
+    sb_cfg.master = live[P_MASTER];
+    sb_cfg.tempo = (float)set.v[P_TEMPO];
+    sb_cfg.etime = set.v[P_ETIME];
+    sb_cfg.root = set.key;
+    sb_cfg.shape = set.shape;
+    sb_cfg.oct = set.oct;
+    sb_cfg.pattern = set.pattern;
+    sb_cfg.run = set.run;
+    sb_cfg.kick_on = set.kick;
+    for (i = 0; i < 3; i++)
+        sb_cfg.layer[i] = (uint8_t)(lat[i] || dn[i]);
 }
 
-/* the wobble: one shared LFO, each knob riding it by its own depth, each a little out of step (the sketch's) */
+/* the wobble: AMBI-DUB's, one shared LFO, each knob riding it by its own depth, each a little out of step */
 static float wob_ph;
 static uint32_t wob_ms;
 static void wobble(void)
 {
     uint32_t now = plat_ms(), i;
-    float dt = (float)(now - wob_ms) * 0.001f, s = (float)set.v[P_WSPEED] * 0.01f;
+    float dt = (float)(now - wob_ms) * 0.001f, sp = (float)set.v[P_WSPEED] * 0.01f;
     wob_ms = now;
     if (dt > 0.2f)
         dt = 0.2f;
-    wob_ph += dt * (0.02f + s * s * 1.2f) * 6.2831853f;
+    wob_ph += dt * (0.02f + sp * sp * 1.2f) * 6.2831853f;
     if (wob_ph > 6.2831853f * 64.0f)
         wob_ph -= 6.2831853f * 64.0f;
     for (i = 0; i < NP; i++) {
@@ -150,58 +186,19 @@ static void wobble(void)
 /* the engine in the audio interrupt. MASTER comes already squared (APP_GAIN's default) */
 void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
 {
-    fd_render(lr, n, (float)master_q12 * (1.2f / 4096.0f));
+    sb_render(lr, n, (float)master_q12 * (1.2f / 4096.0f));
 }
-void app_overload(void) { fd_shed(); }
-void app_panic(void) { fd_panic(); }
+void app_overload(void) { sb_shed(); }
+void app_panic(void) { sb_panic(); }
 
 void app_init(void)
 {
-    {
-        static union {
-            settings_t s4;
-            settings3_t s3;
-            settings2_t s2;
-            settings1_t s1;
-        } b;
-        int got = plat_store_load(OBJ_SETTINGS, &b, sizeof b), i;
-        if (got == (int)sizeof(settings_t) && b.s4.magic == SET_MAGIC) {
-            set = b.s4;
-        } else if (got == (int)sizeof(settings3_t) && b.s3.magic == 0x46444233u) {
-            settings_defaults();         /* FDB3: everything carried over, the kick off */
-            set.key = b.s3.key;
-            set.run = b.s3.run;
-            for (i = 0; i < 10; i++) {
-                set.v[i] = b.s3.v[i];
-                set.wob[i] = b.s3.wob[i];
-            }
-            set.voice = b.s3.voice < NVOICE ? b.s3.voice : 0;
-            set.pattern = b.s3.pattern < FD_NPAT ? b.s3.pattern : 0;
-        } else if (got == (int)sizeof(settings2_t) && b.s2.magic == 0x46444232u) {
-            settings_defaults();         /* FDB2: everything carried over, the offbeat and no swing */
-            set.key = b.s2.key;
-            set.run = b.s2.run;
-            for (i = 0; i < 9; i++) {
-                set.v[i] = b.s2.v[i];
-                set.wob[i] = b.s2.wob[i];
-            }
-            set.voice = b.s2.voice < NVOICE ? b.s2.voice : 0;
-        } else if (got == (int)sizeof(settings1_t) && b.s1.magic == 0x46444231u) {
-            settings_defaults();         /* FDB1: everything carried over, the pad at its default */
-            set.key = b.s1.key;
-            set.run = b.s1.run;
-            for (i = 0; i < 8; i++)
-                set.v[i] = b.s1.v[i];
-            for (i = 0; i < NWOB; i++)
-                set.wob[i] = b.s1.wob[i];
-            set.voice = b.s1.voice < NVOICE ? b.s1.voice : 0;   /* (the pad voice is gone) */
-        }
-        if (!settings_ok())
-            settings_defaults();
-    }
+    int got = plat_store_load(OBJ_SETTINGS, &set, sizeof set);
+    if (got != (int)sizeof set || !settings_ok())
+        settings_defaults();
     wob_ms = plat_ms();
     wobble();
-    fd_init();
+    sb_init();
 }
 
 /* --------------------------------------------------------------------- UI --- */
@@ -210,29 +207,29 @@ static struct {
     uint32_t msg_until;
     uint32_t held, btn;                  /* keys down (after the bounce filter); buttons held */
     uint32_t pend_off[NKEYS];            /* a sensed key let go then, not yet passed on (0: none) */
-    uint8_t glo, lfo, redraw, redraw_keys, redraw_strip;
-    uint32_t xruns_at, kick_ms, kicks_seen;
+    uint8_t glo, lfo, redraw, redraw_ring, redraw_keys, redraw_tabs;
+    uint32_t xruns_at, kick_ms, kicks_seen, ping_ms, pings_seen;
 } ui;
 
 static void int_text(int32_t v, char *b)
 {
-    char t[12];
+    char tt[12];
     int n = 0;
     uint32_t u = (uint32_t)(v < 0 ? -v : v);
     do
-        t[n++] = (char)('0' + u % 10u);
+        tt[n++] = (char)('0' + u % 10u);
     while ((u /= 10u) && n < 11);
     if (v < 0)
         *b++ = '-';
     while (n)
-        *b++ = t[--n];
+        *b++ = tt[--n];
     *b = 0;
 }
 
 void app_say(const char *a, const char *b)
 {
     uint32_t i;
-    char t[64];
+    char tt[64];
     for (i = 0; i < 27u && a && a[i]; i++)
         ui.msg[0][i] = a[i];
     ui.msg[0][i] = 0;
@@ -242,114 +239,145 @@ void app_say(const char *a, const char *b)
     ui.msg_until = plat_ms() + 2000u;
     ui.redraw = 1;
     if (ann_on()) {
-        t[0] = 0;
-        text_cat(t, ui.msg[0]);
+        tt[0] = 0;
+        text_cat(tt, ui.msg[0]);
         if (ui.msg[1][0]) {
-            text_cat(t, " ");
-            text_cat(t, ui.msg[1]);
+            text_cat(tt, " ");
+            text_cat(tt, ui.msg[1]);
         }
-        ann_say(t, 0, ANN_NOW);
+        ann_say(tt, 0, ANN_NOW);
     }
 }
 
 static void speak(void)
 {
-    char t[64], n[12];
+    char tt[64];
     if (ann_on() && ann_where()) {
-        t[0] = 0;
-        text_cat(t, NN[set.key]);
-        text_cat(t, " minor. Chord ");
-        int_text(fd_degree + 1, n);
-        text_cat(t, n);
-        ann_say(t, 0, ANN_NOW);
+        tt[0] = 0;
+        text_cat(tt, NN[set.key]);
+        text_cat(tt, ". ");
+        text_cat(tt, sb_shape_name(set.shape));
+        text_cat(tt, ". ");
+        text_cat(tt, sb_pat_name(set.pattern));
+        ann_say(tt, 0, ANN_NOW);
     }
     ann_tick(plat_ms());
 }
 
-/* a chord key (F3 .. B3) to the degree it picks: the nearest note of the scale, the lower on a tie (the sketch's) */
-static int key_degree(int note)
+/* the layer keys: F3, G3, A3 (keys 0, 2, 4) */
+static int layer_of(int note) { return note == 53 ? 0 : note == 55 ? 1 : note == 57 ? 2 : -1; }
+static void layer_press(int v)
 {
-    int rel = ((note - root_of(set.key)) % 12 + 12) % 12, best = 0, bd = 99, i;
-    for (i = 0; i < 5; i++) {
-        int d = rel > PENTA[i] ? rel - PENTA[i] : PENTA[i] - rel;
-        if (12 - d < d)
-            d = 12 - d;
-        if (d < bd) {
-            bd = d;
-            best = i;
-        }
-    }
-    return best;
+    if (dn[v])
+        return;
+    dn[v] = plat_ms() | 1u;
+    was[v] = lat[v];
+    tweaked[v] = 0;
+    cfg_push();
+    ui.redraw_keys = 1;
 }
+static void layer_release(int v)
+{
+    uint32_t held_ms;
+    if (!dn[v])
+        return;
+    held_ms = plat_ms() - dn[v];
+    dn[v] = 0;
+    if (tweaked[v])                      /* held to set the layer filter: it stays as it was */
+        lat[v] = was[v];
+    else if (held_ms < 300u && !was[v])  /* a tap: latched on */
+        lat[v] = 1;
+    else                                 /* a tap on a latched one, or a hold let go: off */
+        lat[v] = 0;
+    cfg_push();
+    ui.redraw_keys = 1;
+}
+static int layer_held(void) { return dn[0] || dn[1] || dn[2]; }
 
-/* middle C and up: the glitch keys, by note in every octave (the sketch's): the white keys C D E F G A B Stutter,
- * Slow stutter, Reverse, Lossy, Dropout, Echo throw, Filter dive; C# Slicer. Held to play, let go to snap back */
+/* middle C and up: the glitch keys, by note in every octave (AMBI-DUB's) */
 static const int8_t GLITCH[12] = {FX_STUTTER, FX_SLICER, FX_SLOW, -1, FX_REVERSE, FX_LOSSY, -1, FX_DROP, -1, FX_THROW, -1,
                                   FX_DIVE};
 static const char *const FX_NAME[FX_N] = {"STUTTER", "SLOW STUTTER", "REVERSE", "LOSSY", "DROPOUT", "ECHO THROW",
                                           "FILTER DIVE", "SLICER"};
-static const uint8_t FX_READY[FX_N] = {1, 1, 1, 1, 1, 1, 1, 1};
 static uint8_t fx_held[FX_N];            /* how many of its keys are down */
 static uint8_t sl_shown = 5;             /* the slicer's pattern, as the engine counts it (the first press: 1) */
 
 static void key_down(uint32_t k)
 {
-    int n = 53 + (int)k;
-    if (n < 60) {                        /* below middle C: the chord */
-        fd_pick(key_degree(n));
-        ui.redraw = ui.redraw_keys = 1;
+    int n = 53 + (int)k, fx;
+    if (n < 60) {
+        int v = layer_of(n);
+        if (v >= 0)
+            layer_press(v);
         return;
     }
-    {
-        int fx = GLITCH[n % 12];
-        if (fx < 0)
-            return;
-        if (fx_held[fx]++ == 0) {
-            fd_fx(fx, 1);
-            if (fx == FX_SLICER)
-                sl_shown = (uint8_t)((sl_shown + 1u) % 6u);
-        }
-        if (fx == FX_SLICER) {
-            char t[12] = "PATTERN ";
-            t[8] = (char)('1' + sl_shown);
-            t[9] = 0;
-            app_say(FX_NAME[fx], t);
-        } else {
-            app_say(FX_NAME[fx], FX_READY[fx] ? "" : "NEXT BUILD");
-        }
+    fx = GLITCH[n % 12];
+    if (fx < 0)
+        return;
+    if (fx_held[fx]++ == 0) {
+        sb_fx(fx, 1);
+        if (fx == FX_SLICER)
+            sl_shown = (uint8_t)((sl_shown + 1u) % 6u);
+    }
+    if (fx == FX_SLICER) {
+        char tt[12] = "PATTERN ";
+        tt[8] = (char)('1' + sl_shown);
+        tt[9] = 0;
+        app_say(FX_NAME[fx], tt);
+    } else {
+        app_say(FX_NAME[fx], "");
     }
 }
 static void key_up(uint32_t k)
 {
     int n = 53 + (int)k, fx;
-    if (n < 60 || (fx = GLITCH[n % 12]) < 0)
+    if (n < 60) {
+        int v = layer_of(n);
+        if (v >= 0)
+            layer_release(v);
+        return;
+    }
+    if ((fx = GLITCH[n % 12]) < 0)
         return;
     if (fx_held[fx] && --fx_held[fx] == 0)
-        fd_fx(fx, 0);
+        sb_fx(fx, 0);
+}
+
+static void value_text(int p, int32_t v, char *tt)
+{
+    if (p == P_ETIME) {
+        tt[0] = 0;
+        text_cat(tt, ET_NAME[v < 0 ? 0 : v > 3 ? 3 : v]);
+        return;
+    }
+    int_text(v, tt);
+    if (p == P_TEMPO)
+        text_cat(tt, " BPM");
+    else if (p == P_ECHO && v > 85)
+        text_cat(tt, " DANGER");
 }
 
 static void knob_turn(int p, int32_t d)
 {
-    char t[32];                          /* "LENGTH WOBBLE" and the like (12 overran: the crash with LFO held) */
+    char tt[32];                         /* "LAYER FILTER WOBBLE" and the like */
     if (ui.lfo) {                        /* LFO held: the knob's wobble depth */
+        int32_t w;
         if (!wob_ok(p)) {
-            app_say(P_NAME[p], "NO WOBBLE");
+            app_say(P_LONG[p], "NO WOBBLE");
             return;
         }
+        w = clamp((int32_t)set.wob[p] + 2 * d, 0, 100);
+        if (w != set.wob[p]) {
+            set.wob[p] = (uint8_t)w;
+            set_dirty = 1;
+        }
+        tt[0] = 0;
+        text_cat(tt, P_LONG[p]);
+        text_cat(tt, " WOBBLE");
         {
-            int32_t w = clamp((int32_t)set.wob[p] + 2 * d, 0, 100);
-            if (w != set.wob[p]) {
-                set.wob[p] = (uint8_t)w;
-                set_dirty = 1;
-            }
-            t[0] = 0;
-            text_cat(t, P_NAME[p]);
-            text_cat(t, " WOBBLE");
-            {
-                char v[8];
-                int_text(w, v);
-                app_say(t, v);
-            }
+            char v[8];
+            int_text(w, v);
+            app_say(tt, v);
         }
         return;
     }
@@ -359,12 +387,8 @@ static void knob_turn(int p, int32_t d)
             set.v[p] = (uint8_t)v;
             set_dirty = 1;
         }
-        int_text(v, t);
-        if (p == P_TEMPO)
-            text_cat(t, " BPM");
-        else if (p == P_ECHO && v > 85)
-            text_cat(t, " DANGER");
-        app_say(P_NAME[p], t);
+        value_text(p, v, tt);
+        app_say(P_LONG[p], tt);
     }
 }
 
@@ -415,41 +439,41 @@ static void input(void)
         if (!(btn & bit) || (ui.btn & bit))
             continue;
         switch (k) {
-        case B_PLAY:                     /* the pattern on and off (keys still play stabs) */
+        case B_PLAY:                     /* the pattern on and off; the echo rings on */
             set.run = (uint8_t)!set.run;
             set_dirty = 1;
             cfg_push();
             app_say(set.run ? "PLAYING" : "STOPPED", "");
-            ui.redraw_strip = 1;
+            ui.redraw_ring = 1;
             break;
-        case B_ARP:                      /* the sub kick on and off */
+        case B_ARP:                      /* the kick on and off */
             set.kick = (uint8_t)!set.kick;
             set_dirty = 1;
             cfg_push();
             app_say(set.kick ? "KICK ON" : "KICK OFF", "");
             break;
-        case B_SEQ:                      /* the next rhythm, from the next bar */
-            set.pattern = (uint8_t)((set.pattern + 1u) % FD_NPAT);
+        case B_SEQ:                      /* the next pattern */
+            set.pattern = (uint8_t)((set.pattern + 1u) % SB_NPAT);
             set_dirty = 1;
             cfg_push();
-            app_say(fd_pat_name(set.pattern), set.run ? "FROM THE NEXT BAR" : "");
-            ui.redraw_strip = 1;
+            app_say("PATTERN", sb_pat_name(set.pattern));
+            ui.redraw_ring = 1;
             break;
         case B_HOME: {                   /* the meter, for testing: the busiest block since the last press */
             char a[32], b[32], v[12];
             a[0] = b[0] = 0;
             text_cat(a, "CPU PEAK ");
-            int_text((int32_t)(fd_busy_us * 100u / 5805u), v);
+            int_text((int32_t)(sb_busy_us * 100u / 5805u), v);
             text_cat(a, v);
             text_cat(a, "%");
             text_cat(b, "DROPOUTS ");
             int_text((int32_t)(plat_xruns() - ui.xruns_at), v);
             text_cat(b, v);
             text_cat(b, " KICKS ");
-            int_text((int32_t)fd_kicks, v);
+            int_text((int32_t)sb_kicks, v);
             text_cat(b, v);
             ui.xruns_at = plat_xruns();
-            fd_prof_reset();
+            sb_prof_reset();
             app_say(a, b);
             break;
         }
@@ -467,41 +491,56 @@ static void input(void)
         ui.redraw = 1;
     }
     if (btn != ui.btn)
-        ui.redraw = 1;
+        ui.redraw = ui.redraw_tabs = 1;
     ui.btn = btn;
     /* the encoders */
-    if ((d = plat_enc(EN_SELECT)) != 0)   /* the pad under the stabs (LFO held: its wobble); GLO held: SWING */
-        knob_turn(ui.glo ? P_SWING : P_PAD, d);
-    if (ui.glo && (d = plat_enc(EN_PRESET)) != 0) {   /* GLO held: the kick's level */
-        knob_turn(P_KICK, d);
-        cfg_push();
-        d = 0;
+    if ((d = plat_enc(EN_SELECT)) != 0) {   /* the page GLO plays */
+        set.page = (uint8_t)(((int32_t)set.page + d % NPAGE + NPAGE) % NPAGE);
+        app_say("GLO PAGE", PAGE_NAME[set.page]);
+        ui.redraw_tabs = 1;
     }
-    if ((d = plat_enc(EN_PRESET)) != 0) {   /* the voice: the next chord plays it */
-        set.voice = (uint8_t)(((int32_t)set.voice + d % NVOICE + NVOICE) % NVOICE);
+    if (ui.glo && (d = plat_enc(EN_PRESET)) != 0) {   /* GLO held: the chord's octave */
+        set.oct = (uint8_t)(((int32_t)set.oct + d % 3 + 3) % 3);
         set_dirty = 1;
         cfg_push();
-        app_say("VOICE", V_NAME[set.voice]);
+        app_say("OCTAVE", OCT_NAME[set.oct]);
+    }
+    if ((d = plat_enc(EN_PRESET)) != 0) {   /* the chord's shape */
+        set.shape = (uint8_t)(((int32_t)set.shape + d % SB_NSHAPE + SB_NSHAPE) % SB_NSHAPE);
+        set_dirty = 1;
+        cfg_push();
+        app_say("CHORD", sb_shape_name(set.shape));
     }
     if ((d = plat_enc(EN_ALGO)) != 0) {
         set.key = (uint8_t)(((int32_t)set.key + d % 12 + 12) % 12);
         set_dirty = 1;
         cfg_push();
-        app_say("KEY", NN[set.key]);
-        ui.redraw_keys = 1;
+        app_say("ROOT", NN[set.key]);
     }
     for (k = 0; k < 4; k++)
-        if ((d = plat_enc((int)(EN_K1 + k))) != 0)
-            knob_turn(LAYER[ui.glo][k], d);
-    /* the lights: the keys that pick the chord sounding, the held keys; PLAY while the pattern runs, GLO and LFO
-     * while held, SAVE when there's something to save */
+        if ((d = plat_enc((int)(EN_K1 + k))) != 0) {
+            int p = ui.glo ? PAGE[set.page][k] : MAIN[k];
+            if (k == 0 && layer_held() && !ui.glo) {   /* a layer key held: K1 is the layer filter */
+                int v;
+                p = P_LFILTER;
+                for (v = 0; v < 3; v++)
+                    if (dn[v])
+                        tweaked[v] = 1;
+            }
+            knob_turn(p, d);
+        }
+    /* the lights: the latched layers' keys, the held keys; PLAY while the pattern runs, ARP with the kick on, GLO
+     * and LFO while held, SAVE when there's something to save */
     {
         uint32_t keys = ui.held, b;
-        for (k = 0; k < 7; k++)
-            if (key_degree(53 + (int)k) == fd_degree)
-                keys |= 1u << k;
-        b = (set.run ? 1u << B_PLAY : 0u) | (set.kick ? 1u << B_ARP : 0u) | (ui.glo ? 1u << B_GLO : 0u) | (ui.lfo ? 1u << B_LFO : 0u)
-            | (set_dirty ? 1u << B_SAVE : 0u);
+        if (lat[0])
+            keys |= 1u << 0;
+        if (lat[1])
+            keys |= 1u << 2;
+        if (lat[2])
+            keys |= 1u << 4;
+        b = (set.run ? 1u << B_PLAY : 0u) | (set.kick ? 1u << B_ARP : 0u) | (ui.glo ? 1u << B_GLO : 0u)
+            | (ui.lfo ? 1u << B_LFO : 0u) | (set_dirty ? 1u << B_SAVE : 0u);
         plat_glow(1);
         plat_leds(b, keys);
     }
@@ -510,124 +549,155 @@ static void input(void)
 void app_input_only(void) { input(); }
 
 /* -------------------------------------------------------------- the screen --- */
-#define C_FACC RGB(134, 199, 188)         /* sea glass (the sketch's accent) */
-#define C_FINK RGB(213, 223, 226)
-#define C_FDIM RGB(125, 143, 151)
-#define C_FNIGHT RGB(14, 20, 24)
-#define C_FPANEL RGB(21, 29, 34)
-#define C_FLINE RGB(36, 49, 58)
-#define C_FHOT RGB(255, 96, 72)           /* ECHO in the danger zone */
-
-static void chord_text(int deg, char *t)   /* the chord's four notes, low to high */
-{
-    int k;
-    t[0] = 0;
-    for (k = 0; k < 4; k++) {
-        int idx = deg + 2 * k, n = root_of(set.key) + PENTA[idx % 5] + 12 * (idx / 5);
-        if (k)
-            text_cat(t, "  ");
-        text_cat(t, NN[n % 12]);
-    }
-}
+/* the sketch's colours: abyss teal ground, bone ink, aqua, coral only for the echo's danger zone (and the pings) */
+#define C_SBG RGB(6, 21, 25)
+#define C_SPANEL RGB(11, 35, 41)
+#define C_SLINE RGB(23, 65, 74)
+#define C_SINK RGB(230, 239, 233)
+#define C_SDIM RGB(143, 176, 173)
+#define C_SAQUA RGB(127, 214, 207)
+#define C_SCORAL RGB(255, 122, 92)
 
 static void draw_top(void)
 {
-    char t[64], n[12];
+    char tt[64], n[12];
     uint32_t now = plat_ms(), k;
-    /* the header: the key and the tempo */
-    cv_begin(240, 30, C_FPANEL);
-    cv_text(8, 7, &FONT_B, "AMBI-DUB", C_FINK);
-    if (set.kick)                        /* the kick: a dot, bright for a moment on each one */
-        cv_rect(100, 11, 8, 8, plat_ms() - ui.kick_ms < 120u ? C_FACC : C_FLINE);
-    t[0] = 0;
-    text_cat(t, NN[set.key]);
-    text_cat(t, " MINOR  ");
+    /* the header: the name, the root and the tempo */
+    cv_begin(240, 30, C_SPANEL);
+    cv_text(8, 7, &FONT_B, "SUBMERGED", C_SINK);
+    tt[0] = 0;
+    text_cat(tt, NN[set.key]);
+    text_cat(tt, "  ");
     int_text(set.v[P_TEMPO], n);
-    text_cat(t, n);
-    cv_text(232 - text_w(&FONT_B, t), 7, &FONT_B, t, C_FDIM);
+    text_cat(tt, n);
+    cv_text(232 - text_w(&FONT_B, tt), 7, &FONT_B, tt, C_SDIM);
     cv_blit(0, 0);
-    /* the chord, big */
-    cv_begin(240, 96, C_FNIGHT);
-    chord_text(fd_degree, t);
-    {
-        const felucca_font_t *f = text_w(&FONT_L, t) <= 224 ? &FONT_L : &FONT_M;
-        cv_text((240 - text_w(f, t)) / 2, 14, f, t, C_FACC);
-    }
-    t[0] = 0;
-    text_cat(t, "CHORD ");
-    int_text(fd_degree + 1, n);
-    text_cat(t, n);
-    text_cat(t, "  ");
-    text_cat(t, V_NAME[set.voice]);
-    text_cat(t, "  ");
-    text_cat(t, fd_pat_name(set.pattern));
-    text_cat(t, set.run ? "" : "  STOPPED");
-    cv_text((240 - text_w(&FONT_XS, t)) / 2, 54, &FONT_XS, t, C_FDIM);
-    if (now < ui.msg_until) {            /* a message: what just changed */
-        cv_rect(8, 74, 224, 20, C_FLINE);
-        t[0] = 0;
-        text_cat(t, ui.msg[0]);
-        if (ui.msg[1][0]) {
-            text_cat(t, "  ");
-            text_cat(t, ui.msg[1]);
-        }
-        cv_text((240 - text_w(&FONT_XS, t)) / 2, 76, &FONT_XS, t, C_FINK);
-    }
-    cv_blit(0, 30);
-    /* the knobs: the layer GLO says; with LFO held, their wobble depths. A tick where the knob really is */
-    cv_begin(240, 30, C_FNIGHT);
+    /* the knobs: the main four, or with GLO held the page's; with LFO held their wobble depths. A tick where the
+     * knob really is */
+    cv_begin(240, 30, C_SBG);
     for (k = 0; k < 4; k++) {
-        int p = LAYER[ui.glo][k];
+        int p = ui.glo ? PAGE[set.page][k] : MAIN[k];
         int32_t kx = 8 + (int32_t)k * 58, w;
-        uint16_t c = ui.glo ? C_FINK : C_FACC;
+        uint16_t c = ui.glo ? C_SINK : C_SAQUA;
         if (p == P_ECHO && set.v[p] > 85)
-            c = C_FHOT;
-        cv_text(kx, 0, &FONT_XS, P_NAME[p], ui.lfo ? C_FACC : C_FDIM);
-        cv_rect(kx, 18, 50, 4, C_FLINE);
+            c = C_SCORAL;
+        if (p == P_ETIME) {
+            cv_text(kx, 0, &FONT_XS, ET_SHORT[set.v[p] & 3], ui.lfo ? C_SAQUA : C_SDIM);
+        } else {
+            cv_text(kx, 0, &FONT_XS, P_NAME[p], ui.lfo ? C_SAQUA : C_SDIM);
+        }
+        cv_rect(kx, 18, 50, 4, C_SLINE);
         if (ui.lfo) {
             w = wob_ok(p) ? set.wob[p] / 2 : 0;
-            cv_rect(kx, 18, w, 4, C_FINK);
+            cv_rect(kx, 18, w, 4, C_SINK);
         } else {
             w = (int32_t)(((int32_t)set.v[p] - P_MIN[p]) * 50 / (P_MAX[p] - P_MIN[p]));
             cv_rect(kx, 18, w, 4, c);
             if (wob_ok(p) && set.wob[p])
-                cv_rect(kx + (int32_t)(live[p] * 0.49f), 15, 2, 10, C_FINK);
+                cv_rect(kx + (int32_t)((live[p] - P_MIN[p]) * 49.0f / (float)(P_MAX[p] - P_MIN[p])), 15, 2, 10,
+                        C_SINK);
         }
     }
-    cv_blit(0, 148);
-}
-
-static void draw_strip(void)             /* this bar's 16 steps in the rhythm: the chord bright, the extra hits dim */
-{
-    uint32_t i, cur = fd_step;
-    int p = set.run ? fd_pat : set.pattern;
-    uint32_t b0 = set.run ? fd_pat_bar0 : 0u;
-    cv_begin(240, 22, C_FNIGHT);
-    for (i = 0; i < 16; i++) {
-        int32_t x = 8 + (int32_t)i * 14;
-        int k = fd_pat_kind(p, (int)(b0 + i));
-        uint16_t c = k == 2 ? C_FDIM : k == 1 ? C_FLINE : C_FPANEL;
-        if (set.run && i == cur)
-            c = k == 2 ? C_FACC : C_FINK;
-        cv_rect(x, 6, 12, 10, c);
+    cv_blit(0, 150);
+    /* the message: what just changed (over the bottom of the scope) */
+    if (now < ui.msg_until) {
+        cv_begin(240, 20, C_SLINE);
+        tt[0] = 0;
+        text_cat(tt, ui.msg[0]);
+        if (ui.msg[1][0]) {
+            text_cat(tt, "  ");
+            text_cat(tt, ui.msg[1]);
+        }
+        cv_text((240 - text_w(&FONT_XS, tt)) / 2, 2, &FONT_XS, tt, C_SINK);
+        cv_blit(0, 126);
     }
-    cv_blit(0, 126);
 }
 
-static void draw_keys(void)              /* F3 .. B3: the chord each picks */
+/* the sonar scope: the 16 steps round a circle, bigger where the pattern hits harder, the sweep on the one playing,
+ * the kick pulsing in the middle, a ping a coral contact */
+static void draw_ring(void)
 {
-    uint32_t i;
-    cv_begin(240, 58, C_FNIGHT);
-    for (i = 0; i < 7; i++) {
-        int n = 53 + (int)i, deg = key_degree(n), on = deg == fd_degree;
-        int32_t x = 4 + (int32_t)i * 33;
-        char d[4];
-        cv_rect(x, 4, 31, 50, on ? C_FACC : C_FPANEL);
-        cv_text(x + (31 - text_w(&FONT_XS, NN[n % 12])) / 2, 10, &FONT_XS, NN[n % 12], on ? C_FNIGHT : C_FDIM);
-        int_text(deg + 1, d);
-        cv_text(x + (31 - text_w(&FONT_B, d)) / 2, 30, &FONT_B, d, on ? C_FNIGHT : C_FINK);
+    uint32_t now = plat_ms(), st;
+    int32_t cx = 66, cy = 48, R = 40, h = ui.msg_until > now ? 96 : 116;
+    char tt[32];
+    cv_begin(240, (uint32_t)h, C_SBG);
+    {                                    /* the rings */
+        int i, r;
+        for (r = 1; r <= 3; r++)
+            for (i = 0; i < 48; i++) {
+                float a = (float)i * (6.2831853f / 48.0f);
+                cv_rect(cx + (int32_t)(fm_cosf(a) * (float)(R * r / 3)), cy + (int32_t)(fm_sinf(a) * (float)(R * r / 3)), 1, 1,
+                        C_SLINE);
+            }
+    }
+    if (set.run) {                       /* the sweep */
+        float a = (float)sb_step * (6.2831853f / 16.0f) - 1.5707963f;
+        cv_line(cx, cy, cx + (int32_t)(fm_cosf(a) * (float)R), cy + (int32_t)(fm_sinf(a) * (float)R), C_SAQUA);
+    }
+    for (st = 0; st < 16; st++) {        /* the contacts */
+        float a = (float)st * (6.2831853f / 16.0f) - 1.5707963f, acc = sb_pat_acc(set.pattern, (int)st);
+        int32_t sz = acc > 0.0f ? 3 + (int32_t)(acc * 5.0f) : 2, x = cx + (int32_t)(fm_cosf(a) * (float)R),
+                y = cy + (int32_t)(fm_sinf(a) * (float)R);
+        uint16_t c = acc > 0.0f ? (acc > 0.7f ? C_SAQUA : C_SDIM) : C_SLINE;
+        if (set.run && st == sb_step)
+            c = C_SINK;
+        cv_rect(x - sz / 2, y - sz / 2, sz, sz, c);
+    }
+    if (ui.pings_seen && now - ui.ping_ms < 1200u) {   /* a ping: a coral contact half way out */
+        float a = (float)sb_ping_step * (6.2831853f / 16.0f) - 1.5707963f;
+        int32_t x = cx + (int32_t)(fm_cosf(a) * (float)R * 0.55f), y = cy + (int32_t)(fm_sinf(a) * (float)R * 0.55f);
+        int32_t sz = 4 + (int32_t)((now - ui.ping_ms) / 150u);
+        cv_rect(x - sz / 2, y - sz / 2, sz, 1, C_SCORAL);
+        cv_rect(x - sz / 2, y + sz / 2, sz, 1, C_SCORAL);
+        cv_rect(x - sz / 2, y - sz / 2, 1, sz, C_SCORAL);
+        cv_rect(x + sz / 2, y - sz / 2, 1, sz + 1, C_SCORAL);
+    }
+    {                                    /* the kick: the middle, bright for a moment on each */
+        uint32_t ago = now - ui.kick_ms;
+        int32_t sz = set.kick && ago < 160u ? 10 : 6;
+        cv_rect(cx - sz / 2, cy - sz / 2, sz, sz, set.kick && ago < 160u ? C_SINK : C_SLINE);
+    }
+    /* the chord and the pattern, to the right */
+    cv_text(130, 10, &FONT_XS, "CHORD", C_SDIM);
+    tt[0] = 0;
+    text_cat(tt, sb_shape_name(set.shape));
+    cv_text(130, 26, &FONT_B, tt, C_SAQUA);
+    tt[0] = 0;
+    text_cat(tt, OCT_NAME[set.oct]);
+    cv_text(130, 46, &FONT_XS, tt, C_SDIM);
+    cv_text(130, 66, &FONT_XS, "PATTERN", C_SDIM);
+    cv_text(130, 80, &FONT_XS, set.run ? sb_pat_name(set.pattern) : "STOPPED", set.run ? C_SINK : C_SCORAL);
+    cv_blit(0, 30);
+}
+
+static void draw_tabs(void)              /* the GLO pages, the one SELECT picked lit (bright while GLO is held) */
+{
+    int i;
+    cv_begin(240, 20, C_SBG);
+    for (i = 0; i < NPAGE; i++) {
+        int32_t x = 4 + i * 47;
+        int on = i == set.page;
+        cv_rect(x, 2, 44, 16, on ? (ui.glo ? C_SAQUA : C_SLINE) : C_SPANEL);
+        cv_text(x + (44 - text_w(&FONT_XS, PAGE_NAME[i])) / 2, 2, &FONT_XS, PAGE_NAME[i],
+                on ? (ui.glo ? C_SBG : C_SINK) : C_SDIM);
     }
     cv_blit(0, 182);
+}
+
+static void draw_keys(void)              /* the layer keys, lit while on, with their fade */
+{
+    int i;
+    cv_begin(240, 36, C_SBG);
+    for (i = 0; i < 3; i++) {
+        static const char *const KN[3] = {"F", "G", "A"};
+        int32_t x = 4 + i * 79, w = (int32_t)(sb_layer_lvl[i] * 74.0f);
+        int on = lat[i] || dn[i];
+        cv_rect(x, 2, 76, 32, C_SPANEL);
+        cv_rect(x + 1, 30, w, 3, C_SAQUA);
+        cv_text(x + 6, 8, &FONT_XS, KN[i], C_SDIM);
+        cv_text(x + 20, 8, &FONT_XS, L_NAME[i], on ? C_SAQUA : C_SDIM);
+    }
+    cv_blit(0, 204);
 }
 
 void app_ui_init(void)
@@ -635,36 +705,37 @@ void app_ui_init(void)
     touch_on(1);
     sn_cfg.wait = 0;                     /* the keys as KEYTEST found them (see the top) */
     sn_cfg.drive = 0;
-    lcd_fill(0, 0, 240, 240, C_FNIGHT);
-    ui.redraw = ui.redraw_keys = ui.redraw_strip = 1;
+    lcd_fill(0, 0, 240, 240, C_SBG);
+    ui.redraw = ui.redraw_ring = ui.redraw_keys = ui.redraw_tabs = 1;
 }
 
 void app_frame(void)
 {
-    static uint32_t last_msg, last_deg = 99, last_step = 99, last_glo, last_lfo, last_wob;
-    uint32_t now = plat_ms();
+    static uint32_t last_msg, last_step = 99, last_glo, last_lfo, last_wob, last_lvl;
+    uint32_t now = plat_ms(), lvl;
     input();
     wobble();
     speak();
-    if (fd_degree != last_deg) {
-        last_deg = fd_degree;
-        ui.redraw = ui.redraw_keys = 1;
-    }
-    if (fd_kicks != ui.kicks_seen) {      /* a kick: the dot lights */
-        ui.kicks_seen = fd_kicks;
+    if (sb_kicks != ui.kicks_seen) {
+        ui.kicks_seen = sb_kicks;
         ui.kick_ms = now;
-        ui.redraw = 1;
+        ui.redraw_ring = 1;
     }
-    if (set.kick && now - ui.kick_ms >= 120u && now - ui.kick_ms < 240u)
-        ui.redraw = 1;                   /* (and goes out) */
-    if (fd_step != last_step) {
-        last_step = fd_step;
-        ui.redraw_strip = 1;
+    if (sb_pings != ui.pings_seen) {
+        ui.pings_seen = sb_pings;
+        ui.ping_ms = now;
+        ui.redraw_ring = 1;
+    }
+    if ((ui.kicks_seen && now - ui.kick_ms < 320u) || (ui.pings_seen && now - ui.ping_ms < 1300u))
+        ui.redraw_ring = 1;              /* (the kick goes out, the ping spreads) */
+    if (sb_step != last_step) {
+        last_step = sb_step;
+        ui.redraw_ring = 1;
     }
     if (ui.glo != last_glo || ui.lfo != last_lfo) {
         last_glo = ui.glo;
         last_lfo = ui.lfo;
-        ui.redraw = 1;
+        ui.redraw = ui.redraw_tabs = 1;
     }
     if (now - last_wob > 100u) {         /* the wobble's ticks move */
         int i;
@@ -673,17 +744,27 @@ void app_frame(void)
             if (set.wob[i])
                 ui.redraw = 1;
     }
+    lvl = (uint32_t)(sb_layer_lvl[0] * 40.0f) + (uint32_t)(sb_layer_lvl[1] * 40.0f) * 41u
+          + (uint32_t)(sb_layer_lvl[2] * 40.0f) * 1681u;
+    if (lvl != last_lvl) {               /* the layers fading */
+        last_lvl = lvl;
+        ui.redraw_keys = 1;
+    }
     if (ui.msg_until != last_msg && now >= ui.msg_until) {
         last_msg = ui.msg_until;
-        ui.redraw = 1;
+        ui.redraw = ui.redraw_ring = 1;
+    }
+    if (ui.redraw_ring) {
+        ui.redraw_ring = 0;
+        draw_ring();
     }
     if (ui.redraw) {
         ui.redraw = 0;
         draw_top();
     }
-    if (ui.redraw_strip) {
-        ui.redraw_strip = 0;
-        draw_strip();
+    if (ui.redraw_tabs) {
+        ui.redraw_tabs = 0;
+        draw_tabs();
     }
     if (ui.redraw_keys) {
         ui.redraw_keys = 0;
@@ -694,52 +775,57 @@ void app_frame(void)
 #ifdef PLAT_HOST
 int app_expect(const char *what, int *got)
 {
-    if (!strcmp(what, "deg"))
-        *got = fd_degree;
-    else if (!strcmp(what, "key"))
+    static const struct {
+        const char *name;
+        int p;
+    } V[] = {{"filter", P_FILTER}, {"water", P_WATER}, {"echo", P_ECHO}, {"pressure", P_PRESSURE},
+             {"res", P_RES}, {"len", P_LEN}, {"lfilter", P_LFILTER}, {"hiss", P_HISS}, {"kick_level", P_KICK},
+             {"nsend", P_NSEND}, {"etime", P_ETIME}, {"dark", P_DARK}, {"tempo", P_TEMPO}, {"master", P_MASTER}};
+    unsigned i;
+    for (i = 0; i < sizeof V / sizeof V[0]; i++) {
+        if (!strcmp(what, V[i].name)) {
+            *got = set.v[V[i].p];
+            return 1;
+        }
+        if (!strncmp(what, "wob_", 4) && !strcmp(what + 4, V[i].name)) {
+            *got = set.wob[V[i].p];
+            return 1;
+        }
+    }
+    if (!strcmp(what, "key"))
         *got = set.key;
     else if (!strcmp(what, "run"))
         *got = set.run;
-    else if (!strcmp(what, "echo"))
-        *got = set.v[P_ECHO];
-    else if (!strcmp(what, "tempo"))
-        *got = set.v[P_TEMPO];
-    else if (!strcmp(what, "hiss"))
-        *got = set.v[P_HISS];
-    else if (!strcmp(what, "wob_hiss"))
-        *got = set.wob[P_HISS];
-    else if (!strcmp(what, "space"))
-        *got = set.v[P_SPACE];
-    else if (!strcmp(what, "wob_tone"))
-        *got = set.wob[P_TONE];
-    else if (!strcmp(what, "dirty"))
-        *got = set_dirty;
-    else if (!strcmp(what, "stabs"))
-        *got = (int)fd_stabs;
-    else if (!strcmp(what, "bad"))
-        *got = (int)fd_bad;
-    else if (!strcmp(what, "limited"))
-        *got = (int)fd_limited;
-    else if (!strcmp(what, "pad"))
-        *got = set.v[P_PAD];
-    else if (!strcmp(what, "wob_pad"))
-        *got = set.wob[P_PAD];
     else if (!strcmp(what, "kick"))
         *got = set.kick;
-    else if (!strcmp(what, "kick_level"))
-        *got = set.v[P_KICK];
+    else if (!strcmp(what, "shape"))
+        *got = set.shape;
+    else if (!strcmp(what, "oct"))
+        *got = set.oct;
     else if (!strcmp(what, "pattern"))
         *got = set.pattern;
-    else if (!strcmp(what, "swing"))
-        *got = set.v[P_SWING];
-    else if (!strcmp(what, "voice"))
-        *got = set.voice;
+    else if (!strcmp(what, "page"))
+        *got = set.page;
+    else if (!strcmp(what, "dirty"))
+        *got = set_dirty;
+    else if (!strcmp(what, "noise_on"))
+        *got = sb_cfg.layer[0];
+    else if (!strcmp(what, "metal_on"))
+        *got = sb_cfg.layer[1];
+    else if (!strcmp(what, "bubbles_on"))
+        *got = sb_cfg.layer[2];
+    else if (!strcmp(what, "kicks"))
+        *got = (int)sb_kicks;
+    else if (!strcmp(what, "hits"))
+        *got = (int)sb_hits;
+    else if (!strcmp(what, "bad"))
+        *got = (int)sb_bad;
+    else if (!strcmp(what, "limited"))
+        *got = (int)sb_limited;
     else if (!strcmp(what, "slicer"))
         *got = sl_shown;
     else if (!strcmp(what, "fx_slow"))
         *got = fx_held[FX_SLOW];
-    else if (!strcmp(what, "voices"))
-        *got = fd_voices;
     else
         return 0;
     return 1;

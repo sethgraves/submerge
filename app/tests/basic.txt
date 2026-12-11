@@ -1,210 +1,193 @@
-# AMBI-DUB in the host simulator: python3 base/tools/build.py app --host, then
-#   app/build/host/ambi-dub_host app/tests/basic.txt app/build/host
+# SUBMERGED in the host simulator: python3 base/tools/build.py app --host, then
+#   app/build/host/submerged_host app/tests/basic.txt app/build/host
 wait 600
-expect key 9
+expect key 5
 expect run 1
-expect echo 62
-expect tempo 107
+expect echo 45
+expect tempo 124
+expect kick 1
+expect wob_filter 25
 shot boot.png
 wav power_on.wav
 wait 12000
 expect bad 0
+expect kicks >20
 shot playing.png
-# B3 (key 6): A minor, B is nearest C: chord 2
-key 6 down
-wait 30
-key 6 up
-wait 100
-expect deg 1
-# F3 (key 0): F is nearest E (a tie with G goes low): chord 4
+wavstop
+# the main knobs: ECHO into the danger zone and back
+turn K3 25
+expect echo 95
+wait 5000
+turn K3 -13
+expect echo 69
+wait 3000
+expect bad 0
+turn K1 5
+turn K2 -5
+turn K4 5
+expect filter 55
+expect water 30
+expect pressure 65
+# the layers: F3 (key 0) tapped latches NOISE, tapped again drops it
 key 0 down
-wait 30
+wait 40
 key 0 up
 wait 100
-expect deg 3
-# the knobs: ECHO into the danger zone and back
-turn K3 15
-expect echo 92
-wait 6000
-turn K3 -11
-expect echo 70
+expect noise_on 1
+wait 2000
+key 0 down
+wait 40
+key 0 up
+wait 100
+expect noise_on 0
+# G3 (key 2) held past 0.3 s: METAL only while held
+key 2 down
+wait 1500
+expect metal_on 1
+key 2 up
+wait 100
+expect metal_on 0
+# A3 (key 4) held with K1 turned: the layer filter, and BUBBLES stays off once let go
+key 4 down
+wait 200
+turn K1 -5
+key 4 up
+wait 100
+expect lfilter 45
+expect filter 55
+expect bubbles_on 0
+# latched first, then held with K1 turned: it stays latched
+key 4 down
+wait 40
+key 4 up
+wait 100
+expect bubbles_on 1
+key 4 down
+wait 400
+turn K1 3
+key 4 up
+wait 100
+expect bubbles_on 1
+expect lfilter 51
+shot layers.png
+wait 3000
+key 4 down
+wait 40
+key 4 up
+wait 100
+expect bubbles_on 0
+# the GLO pages: LOOP's resonance; SELECT to KICK, its level; to ECHO, its time and darkness (to 150)
+press GLO
+turn K1 -5
+release GLO
+expect res 45
+turn SELECT 1
+expect page 1
+press GLO
+turn K1 -10
+release GLO
+expect kick_level 60
+turn SELECT 2
+expect page 3
+press GLO
+turn K1 2
+turn K2 60
+shot glo.png
+release GLO
+expect etime 3
+expect dark 150
+# the loop into the echo, on MIX, to 150
+turn SELECT -1
+expect page 2
+press GLO
+turn K2 60
+release GLO
+expect nsend 150
 wait 4000
 expect bad 0
-# GLO layer: SPACE and TEMPO
+# CLOCK: tempo down to its floor
+turn SELECT 2
+expect page 4
 press GLO
-turn K1 5
-turn K3 -7
+turn K1 -60
 release GLO
-expect space 55
-expect tempo 100
-# LFO held: TONE's wobble depth, not its value
+expect tempo 80
+wait 4000
+expect bad 0
+# LFO held: FILTER's wobble depth, not its value; resonance's on the LOOP page
 press LFO
-turn K2 20
+turn K1 10
 release LFO
-expect wob_tone 40
-# (checked again below, after more wobble)
-wait 6000
-shot wobble.png
-# LFO tapped twice, then held with every knob on both layers (each label longer than the rest): no crash
-tap LFO
-tap LFO
+expect wob_filter 45
+expect filter 55
+turn SELECT 1
+expect page 0
 press LFO
-turn K1 3
-turn K2 3
-turn K3 3
-turn K4 3
 press GLO
-turn K1 3
-turn K2 5
-turn K3 3
-turn K4 3
+turn K1 10
 release GLO
 release LFO
-expect wob_hiss 10
-wait 3000
-# the glitch keys before the echo: D4 Slow stutter (key 9) held, with D5 (key 21) too, then F4 Lossy (12) and G4
-# Dropout (14) stacked; all let go
-key 9 down
-key 21 down
-expect fx_slow 2
+expect wob_res 20
+# the chord, its octave, the pattern, the root, the kick, PLAY
+turn PRESET 1
+expect shape 1
+press GLO
+turn PRESET 1
+release GLO
+expect oct 2
+expect shape 1
+tap SEQ
+expect pattern 1
+turn ALGO 2
+expect key 7
+tap ARP
+expect kick 0
 wait 2000
+tap ARP
+expect kick 1
+tap PLAY
+expect run 0
+wait 3000
+tap PLAY
+expect run 1
+wait 2000
+# the glitch keys: D4 Slow stutter (key 9) held, with D5 (key 21 is past the keys: key 19 is C5, Stutter) too,
+# then F4 Lossy (12) and G4 Dropout (14) stacked; then A4 Echo throw (16), B4 Filter dive (18), C#4 Slicer (8)
+key 9 down
+wait 2000
+expect fx_slow 1
 key 12 down
 key 14 down
 wait 3000
 key 9 up
-key 21 up
 key 12 up
 key 14 up
 wait 100
 expect fx_slow 0
-wait 2000
-expect bad 0
-# the glitch keys after the echo: C4 Stutter (key 7), E4 Reverse (11), C#4 Slicer (8) pressed twice, A4 Echo throw
-# (16), B4 Filter dive (18); then all eight at once
-key 7 down
-wait 1500
-key 11 down
-wait 2000
-key 7 up
-key 11 up
-wait 500
-key 8 down
-wait 1500
-key 8 up
-wait 300
-key 8 down
-wait 1500
-key 8 up
-expect slicer 1
 key 16 down
-wait 2500
+wait 3000
 key 16 up
 key 18 down
-wait 2500
-key 18 up
 wait 2000
-key 7 down
+key 18 up
 key 8 down
-key 9 down
-key 11 down
-key 12 down
-key 14 down
-key 16 down
-key 18 down
-wait 3000
-key 7 up
-key 8 up
-key 9 up
-key 11 up
-key 12 up
-key 14 up
-key 16 up
-key 18 up
-wait 3000
-expect bad 0
-# the voices on PRESET: each for a few seconds with chords, round to the saw again
-turn PRESET 1
-expect voice 1
-key 2 down
-wait 30
-key 2 up
-wait 3000
-turn PRESET 1
-expect voice 2
-key 4 down
-wait 30
-key 4 up
-wait 3000
-turn PRESET 1
-expect voice 0
-# the pad on SELECT: up, its wobble with LFO held, off
-turn SELECT 10
-expect pad 60
-press LFO
-turn SELECT 10
-release LFO
-expect wob_pad 20
-expect pad 60
-key 3 down
-wait 30
-key 3 up
-wait 4000
-turn SELECT -30
-expect pad 0
 wait 2000
-expect bad 0
-# the rhythms on SEQ: each for a bar or two, round to the offbeat; swing on GLO + SELECT
-tap SEQ
-expect pattern 1
-wait 2500
-tap SEQ
-tap SEQ
-tap SEQ
-expect pattern 4
-wait 4500
-tap SEQ
-tap SEQ
-expect pattern 6
-wait 6000
-shot rhythm.png
-tap SEQ
-expect pattern 0
-press GLO
-turn SELECT 25
-release GLO
-expect swing 50
-expect pad 0
+key 8 up
+expect slicer 0
+key 7 down
+key 19 down
+wait 1500
+key 7 up
+key 19 up
 wait 3000
 expect bad 0
-# the kick on ARP, its level on GLO + PRESET (the voice stays)
-tap ARP
-expect kick 1
-wait 3000
-press GLO
-turn PRESET 10
-release GLO
-expect kick_level 70
-expect voice 0
-wait 3000
-tap ARP
-expect kick 0
-expect bad 0
-# the key: ALGORITHM
-turn ALGO 1
-expect key 10
-# PLAY stops the pattern; keys still play
-tap PLAY
-expect run 0
-wait 3000
-key 3 down
-wait 30
-key 3 up
-wait 3000
-tap PLAY
-expect run 1
-wait 3000
-expect bad 0
-expect dirty 1
+# SAVE keeps it as the power-on sound
 tap SAVE
 expect dirty 0
-wavstop
+reboot
+wait 600
+expect key 7
+expect shape 1
+expect oct 2
+expect nsend 150
+expect wob_res 20

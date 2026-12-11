@@ -1,10 +1,10 @@
 # SPDX-License-Identifier: MPL-2.0
-# AMBI-DUB's release: built from source on GitHub by the shared FM-1 builder, its packages signed with build
-# provenance. As JAZZBIENT's (sethgraves/fm1-jazz) and DREAM's (sethgraves/fm1-dream). A version with a suffix
+# SUBMERGED's release: built from source on GitHub by the shared FM-1 builder, its packages signed with build
+# provenance. As AMBI-DUB's (sethgraves/fm1-fog) and JAZZBIENT's (sethgraves/fm1-jazz). A version with a suffix
 # (v0.9-beta) is a pre-release. Its notes are .github/release-notes.md. Push a tag vX.Y: a draft release is
 # made, the builder builds and signs the packages into it, they are verified against this commit, and the release
 # is published.
-name: AMBI-DUB release
+name: SUBMERGED release
 
 on:
   push:
@@ -14,7 +14,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: ambi-dub-release-${{ github.ref }}
+  group: submerged-release-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -45,12 +45,12 @@ jobs:
               [[ "$n" == 0 ]] || { echo 'Refusing to rebuild a public release'; exit 1; }
               gh release edit "$GITHUB_REF_NAME" --draft=true
               # its title, notes and pre-release flag as a tag-made one's (whatever was typed on the page is replaced)
-              gh release edit "$GITHUB_REF_NAME" --title "AMBI-DUB $version" --notes-file .github/release-notes.md \
+              gh release edit "$GITHUB_REF_NAME" --title "SUBMERGED $version" --notes-file .github/release-notes.md \
                 "${flags[@]}"
             fi
           else
             gh release create "$GITHUB_REF_NAME" --verify-tag --draft \
-              --title "AMBI-DUB $version" --notes-file .github/release-notes.md "${flags[@]}"
+              --title "SUBMERGED $version" --notes-file .github/release-notes.md "${flags[@]}"
           fi
 
   firmware:
@@ -72,16 +72,16 @@ jobs:
         python3 -c "from PIL import features; assert features.check('raqm'), 'Pillow without raqm'"
         python3 base/tools/build.py app --release "$version"
         mkdir -p build/release-assets
-        cp "app/build/ambi-dub-$version.fwsc" build/release-assets/
+        cp "app/build/submerged-$version.fwsc" build/release-assets/
         # the firmware described for hubs (base/docs/FIRMWARE-JSON.md)
         cp app/build/firmware.json build/release-assets/
       test: |
         set -euo pipefail
         python3 base/tools/build.py app --host
         mkdir -p build/host-run
-        app/build/host/ambi-dub_host app/tests/basic.txt build/host-run
-        cc -O2 -DPLAT_HOST -I base/include -I app/dsp app/tests/fog_test.c -lm -o build/fog_test
-        build/fog_test build/host-run
+        app/build/host/submerged_host app/tests/basic.txt build/host-run
+        cc -O2 -DPLAT_HOST -I base/include -I app/dsp app/tests/sub_test.c -lm -o build/sub_test
+        build/sub_test build/host-run
       packages: build/release-assets/*
 
   verify:

@@ -1,0 +1,388 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Submerged sketch</title>
+<meta name="claude:search" content="A browser sketch of a submerged dub techno machine for the M-Vave FM-1 synth, in the vein of Porter Ricks. Press play and ride four main knobs (noise filter, water, echo, pressure) over a deep muffled kick, a pumping sub drone, filtered noise loops, watery hats and sonar pings. A circular sonar display shows the 16-step loop. Settings can be copied out as JSON for porting to firmware.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;600;800&family=Archivo+Narrow:wght@500&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a working instrument panel, quiet and deep, nothing decorative.
+   IDEA: a sonar console on a submarine: the loop is a sweep, pings are contacts.
+   PICTURE: a round sonar scope with the 16 steps as contacts, the kick pulsing at the centre.
+   COLOUR and TYPE: abyss teal ground, bone ink, coral only for the echo's danger zone. Archivo.
+   LAYOUT: scope and the four main knobs first, deeper settings in groups below. */
+:root{color-scheme:dark;--bg:#061519;--panel:#0b2329;--line:#17414a;--ink:#e6efe9;--dim:#8fb0ad;--aqua:#7fd6cf;--coral:#ff7a5c}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Archivo,system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(20px,3.5vw,48px) max(4vw,16px)}
+button,select{font:inherit;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:10px;min-height:44px;padding:0 16px;cursor:pointer}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--aqua);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.top{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:clamp(20px,3vw,40px);align-items:center;max-width:1240px;margin:auto}
+h1{font-size:clamp(32px,4.4vw,48px);line-height:1.05;margin:0 0 8px;font-weight:800;text-wrap:balance}
+.sub{color:var(--dim);margin:0 0 20px;max-width:60ch}
+.fig{position:relative;aspect-ratio:1;max-height:520px;width:100%}
+.fig canvas{position:absolute;inset:0;width:100%;height:100%}
+.bar{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:22px}
+#play{background:var(--aqua);color:#04201f;border:0;font-weight:800;min-width:120px}
+#play.on{background:var(--coral);color:#2a0a03}
+.tog[aria-pressed=true]{border-color:var(--aqua);color:var(--aqua)}
+.main{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.k{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px 16px}
+.k b{font-family:'Archivo Narrow',sans-serif;font-weight:500;color:var(--dim);font-size:13px;display:block}
+.k .nm{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.k .nm span{font-size:22px;font-weight:800}
+.k .nm output{font-size:28px;font-weight:800;font-variant-numeric:tabular-nums}
+.k p{margin:2px 0 6px;color:var(--dim);font-size:13px;line-height:1.35}
+.k.danger output{color:var(--coral)}
+input[type=range]{width:100%;height:44px;accent-color:var(--aqua);background:transparent}
+.k.danger input{accent-color:var(--coral)}
+.layers{margin-top:16px}.layers b{display:block;font-size:13px;color:var(--dim);font-weight:500;margin-bottom:6px}#layers{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}#layers button{touch-action:none;user-select:none;-webkit-user-select:none;padding:0 6px;font-size:14px;line-height:1.2}#layers button kbd{display:block;font:12px 'Archivo Narrow',sans-serif;color:var(--dim)}#layers button[aria-pressed=true]{background:var(--aqua);color:#04201f}#layers button[aria-pressed=true] kbd{color:#04201f}#layers button.main{opacity:.45}
+
+.lrow{margin-top:8px}
+
+.live{position:relative;height:6px;background:#03100f;border-radius:3px;margin:-4px 0 6px}.live i{position:absolute;top:-2px;width:3px;height:10px;background:var(--ink);border-radius:2px;left:0}
+.wob{display:grid;grid-template-columns:4.5em minmax(0,1fr) 2.5em;align-items:center;gap:6px;font-size:13px;color:var(--dim)}.wob input{height:36px}.wob output{text-align:right;color:var(--ink)}
+@media(max-width:820px){.top{grid-template-columns:minmax(0,1fr)}.fig{max-height:420px;margin:auto}}
+</style>
+<section class="band">
+ <div class="top">
+  <div>
+   <h1>Submerged: the core, in the browser</h1>
+   <p class="sub">Kick, sub drone, a ghost chord with noise, metal and bubbles to layer in, watery ticks, sonar pings and AMBI-DUB's tape echo, all under one slow low-pass. The four big knobs are the ones you'd ride on the FM-1. Tune by ear, then copy the settings out.</p>
+   <div class="bar">
+    <button id="play" aria-pressed="false">Play</button>
+    <button class="tog" id="kickOn" aria-pressed="true">Kick</button>
+    <button id="reset">Power-on sound</button>
+   </div>
+   <div class="main" id="main"></div>
+   <div class="layers"><b>Layers: tap to latch on or off, or hold to play it just while held</b><div id="layers"></div>
+    <div class="row lrow"><label for="r_lfilter">Layer filter</label><input type="range" id="r_lfilter" min="0" max="100" value="55"><output id="o_lfilter">55</output></div>
+    <div class="live"><i id="lv_lfilter"></i></div>
+    <div class="row"><label for="r_w_lfilter">Layer wobble</label><input type="range" id="r_w_lfilter" min="0" max="100" value="0"><output id="o_w_lfilter">0</output></div></div>
+  </div>
+  <div class="fig" id="fig"><canvas id="scope"></canvas></div>
+ </div>
+</section>
+
+<style>
+.more{max-width:1240px;margin:auto}
+.more h2{font-size:22px;margin:0 0 4px}
+.more>p{color:var(--dim);margin:0 0 18px;max-width:70ch}
+.groups{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:14px}
+.g{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px 16px 8px}
+.g h3{font-size:16px;margin:2px 0 4px;color:var(--aqua)}
+.row{display:grid;grid-template-columns:7.5em minmax(0,1fr) 3em;align-items:center;gap:8px}
+.row label{font-size:14px;color:var(--dim)}
+.row output{text-align:right;font-variant-numeric:tabular-nums;font-size:14px}
+.row select{min-height:40px;width:100%;grid-column:2/4;padding:0 8px}
+</style>
+<section class="band" style="padding-top:0">
+ <div class="more">
+  <h2>Under the hood</h2>
+  <p>Set-and-forget settings, the kind that live behind GLO or get fixed at the power-on values. Everything is 0 to 100 like the FM-1's knobs, except tempo. Wobble works like AMBI-DUB's: one shared LFO, each knob riding it by its own depth, a little out of step. The white tick under each big knob shows where it has drifted to.</p>
+  <div class="groups" id="groups"></div>
+ </div>
+</section>
+
+<style>
+.out{max-width:1240px;margin:auto;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px}
+.out h2{font-size:22px;margin:0 0 6px}
+.out p,.out li{color:var(--dim)}
+textarea{width:100%;min-height:150px;background:#03100f;color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:10px;font:13px/1.4 ui-monospace,Menlo,monospace}
+.meter{height:10px;background:#03100f;border-radius:5px;overflow:hidden;margin:6px 0 2px}
+.meter i{display:block;height:100%;width:0;background:var(--aqua)}
+#note{font-size:13px;color:var(--dim);min-height:1.5em}
+@media(max-width:820px){.out{grid-template-columns:minmax(0,1fr)}}
+</style>
+<section class="band" style="padding-top:0">
+ <div class="out">
+  <div>
+   <h2>Send me your settings</h2>
+   <p>When it sounds right, copy this and paste it into the chat. These numbers get ported to the firmware as they are.</p>
+   <button id="copy">Copy settings</button> <span id="note"></span>
+   <textarea id="json" readonly aria-label="Current settings as JSON"></textarea>
+  </div>
+  <div>
+   <h2>Output</h2>
+   <p>Peak level. If it sits in coral, the master soft-clip is working hard.</p>
+   <div class="meter"><i id="mOut"></i></div>
+   <p style="margin-top:18px">Keys: space plays and stops. Tap or hold A, S or D for the layers. The echo keeps ringing when you stop, like PLAY on AMBI-DUB.</p>
+  </div>
+ </div>
+</section>
+
+<script>
+/*ENGINE*/
+class Engine{
+constructor(sr){
+ const s=this;s.sr=sr;s.seed=0x2468ace|0;
+ s.EN=1<<17;s.eb=new Float32Array(s.EN);s.ew=0;
+ const F=()=>({a:0,b:0,lo:0,bp:0});
+ s.kf=F();s.nf=F();s.hf=F();s.ehp=F();s.elp=F();s.hsL=F();s.hsR=F();s.wL=F();s.wR=F();
+ const FS=()=>({n:-1,nb:0,nf:F(),cf:F(),mr:[F(),F(),F(),F()]});s.SM=FS();s.SL=FS();s.n=0;s.nsrc=0;s.bubV=0;s.chX=0;
+ s.mr=[F(),F(),F(),F()];s.mg=[0,0,0,0];s.cf=F();s.chPh=new Float32Array(10);
+ s.bub=[];for(let i=0;i<8;i++)s.bub.push({on:0,ph:0,f:0,e:0,a:0,amp:0,dec:1,rk:1,wait:0});
+ s.apL=new Float32Array(8);s.apR=new Float32Array(8);s.pfL=0;s.pfR=0;s.aL=0;s.aR=0;
+ s.clk=0;s.step=15;s.bar=-1;s.pend=false;s.late=0;s.playing=false;s.kickOn=true;
+ s.kk={on:0,ph:0,pe:0,ae:0,ce:0,kp:0,ka:0,kc:0};s.pumpE=0;s.duck=1;
+ s.ph1=0;s.ph2=0;s.nE=0;s.nPeak=0;s.nAtk=false;s.fe=0;s.nl=0;
+ s.hE=0;s.hDec=0;s.hG=0.5;
+ s.pg={on:0,ph:0,f:0,e:0,a:0,gl:1,dec:1};s.pingStep=-1;
+ s.wowPh=0;s.fltPh=0;s.elEnv=0;s.elG=1;s.lfoW=0;s.lfoP=0;s.br=0;
+ s.pkO=0;s.pkE=0;s.evK=0;s.evP=0;s.post=null;s.lastStep=-1;s.bad=0;
+ /* the noise loop's patterns: an accent per 16th, 0 is a rest */
+ s.PAT=[
+  [0,0,.6,0, 0,0,.85,.3, 0,0,.6,0, 0,.4,.9,0],      /* PRESSURE: chugs around the off-beat */
+  [.3,.2,.9,.2, .3,.2,.9,.4, .3,.2,.9,.2, .3,.5,.9,.3],/* BALLAST: every 16th, accents on the off-beat */
+  [0,.7,0,.5, 0,0,.8,0, .6,0,0,.7, 0,.5,0,.8],      /* BIOKINETIC: scattered, never on the kick */
+  [0,0,1,0, 0,0,0,0, 0,0,1,0, 0,0,0,.5]];           /* SPARSE: two breaths a bar */
+ /* the ticks: a chance per 16th (the off-beat almost always) */
+ s.HP=[.1,.25,.92,.3, .1,.3,.92,.45, .1,.25,.92,.3, .15,.4,.92,.5];
+ s.G1=.085;s.G2=.18;s.G3=.4;s.held=[0,0,0,0];s.lg=[0,0,0,0];
+ s.p={filter:45,water:40,echo:45,pressure:55,res:55,len:45,fenv:40,pattern:0,noise:70,nsend:60,
+  kick:80,tail:35,kdrive:40,ksend:10,hats:35,pings:30,wow:55,dark:40,etime:1,motion:40,hiss:35,
+  tempo:124,swing:20,root:5,master:70,voice:3,lfilter:55,shape:0,oct:1};
+ s.SH=[[0,3,7,10],[0,3,7,10,14],[0,5,10,15],[0,7,12]];
+ s.MR=[1,2.756,5.404,8.933];s.MA=[1,.7,.5,.35];s.CH=[1,1.1892,1.4983,1.7818];
+ s.t={};s.c={};s.set({});for(const k in s.t)s.c[k]=s.t[k];s.ed=s.ed_to;
+}
+rnd(){let x=this.seed;x^=x<<13;x^=x>>>17;x^=x<<5;this.seed=x;return x/2147483648}
+r01(){return this.rnd()*.5+.5}
+tanw(f){return Math.tan(Math.PI*Math.min(Math.max(f,10),this.sr*.45)/this.sr)}
+svf(z,x,g,k){const a1=1/(1+g*(g+k)),a2=g*a1,a3=g*a2,v3=x-z.b,v1=a1*z.a+a2*v3,v2=z.b+a2*z.a+a3*v3;z.a=2*v1-z.a;z.b=2*v2-z.b;z.lo=v2;z.bp=v1}
+ap(m,x,a){for(let i=0;i<4;i++){const y=a*x+m[2*i]-a*m[2*i+1];m[2*i]=x;m[2*i+1]=y;x=y}return x}
+set(o){
+ const s=this,p=Object.assign(s.p,o),sr=s.sr,t=s.t;
+ if('kickOn' in o)s.kickOn=!!o.kickOn;
+ if(o.hold)s.held[o.hold[0]]=o.hold[1]?1:0;
+ s.chR=s.SH[p.shape].map(x=>Math.pow(2,x/12));s.chM=[2,4,8][p.oct];
+ s.kLin=1/(.4*sr);s.kLout=1/(.8*sr);
+ s.beat=60/p.tempo*sr;s.stepLen=s.beat/4;s.swingS=p.swing/100*.33*s.stepLen;
+ s.root=440*Math.pow(2,(24+p.root-69)/12);
+ t.cut=120*Math.pow(4200/120,p.filter/100);t.lcut=120*Math.pow(4200/120,p.lfilter/100);t.q=1.5+p.res/100*16;
+ t.water=9000*Math.pow(260/9000,p.water/100);t.wq=.8+p.water/100*2.2;t.pm=.12+.55*p.water/100;
+ const x=p.echo;
+ t.elv=Math.min(1,x/50);
+ t.fb=x<=50?.3+x/50*.4:x<=85?.7+(x-50)/35*.25:.95+(x-85)/15*.15;
+ const d=x<=85?0:(x-85)/15;t.drv=1+d*Math.sqrt(d)*4;
+ t.sub=p.pressure/100*.42;s.pump=.2+.7*p.pressure/100;
+ t.nlv=p.noise/100*6.5;t.nsend=p.nsend/100;t.klv=p.kick/100*.85;t.ksend=p.ksend/100*.5;
+ t.hats=p.hats/100;t.elp=3000*Math.pow(.2,p.dark/100);t.wow=p.wow/100*.008*sr;t.motion=p.motion/100*.7;
+ const h=p.hiss/100;t.hiss=h*h*.08;t.mst=p.master/100*1.25;
+ s.ed_to=[.5,.75,1,1.5][p.etime]*s.beat;
+ s.kDecay=.08+p.tail/100*.5;s.kDrv=1+p.kdrive/100*5;s.kDn=Math.tanh(s.kDrv);
+ s.nDec=Math.exp(-3/((.1+p.len/100*1.5)*s.stepLen));s.fenv=p.fenv/100*2;s.pingRate=p.pings/100;
+ s.kAtk=1/(.003*sr);s.feDec=Math.exp(-1/(.09*sr));s.kPump=Math.exp(-1/(.14*sr));s.kDuck=1/(.004*sr);
+ s.edK=1/(.15*sr);s.k100=1/(.1*sr);s.k20=1/(.02*sr);s.k300=1/(.3*sr);s.gk=1-Math.exp(-32/(.05*sr));
+ s.gEhp=s.tanw(180);s.gH=s.tanw(3000);
+ if('playing' in o){s.playing=!!o.playing;if(s.playing){s.step=15;s.clk=s.stepLen;s.bar=-1}}
+}
+kickStart(){const k=this.kk,sr=this.sr;k.on=1;k.ph=0;k.pe=1;k.ae=1;k.ce=1;
+ k.kp=Math.exp(-1/(.035*sr));k.ka=Math.exp(-1/(this.kDecay*sr));k.kc=Math.exp(-1/(.0015*sr));this.pumpE=1;this.evK=1}
+fire(st){const s=this,sr=s.sr,a=s.PAT[s.p.pattern][st];
+ if(a>0){s.nPeak=Math.max(a,s.nE);s.nAtk=true;s.fe=a;const V=s.p.voice,on=v=>V===v||s.held[v]||s.lg[v]>.001;
+  if(on(1)){const b=s.root*[4,6,8,6][Math.floor(s.r01()*4)];for(let j=0;j<4;j++)s.mg[j]=s.tanw(b*s.MR[j])}
+  if(on(2)){const nb=1+(a>.5)+(a>.8&&s.r01()<.5);
+   for(let m=0;m<nb;m++){const u=s.bub.find(x=>!x.on);if(!u)break;
+    const tau=.008+s.p.len/100*.06,oct=.15+s.p.res/100*1.2;
+    u.on=1;u.ph=0;u.a=0;u.e=1;u.amp=a*(.6+.4*s.r01());u.wait=Math.floor(s.r01()*s.stepLen*.9);
+    u.f=Math.min(5000,Math.max(150,(V===2?s.c.cut:s.c.lcut)*Math.pow(2,(s.r01()-.5)*1.4)));
+    u.dec=Math.exp(-1/(tau*sr));u.rk=Math.pow(2,oct/(tau*3*sr))}}}
+ if(s.r01()<s.HP[st]){const acc=st%4===2;s.hE=acc?1:.35+.3*s.r01();s.hDec=Math.exp(-1/((acc?.045:.016)*sr));s.hG=s.tanw(5000+2800*s.r01())}
+ if(st===0)s.pingStep=s.r01()<s.pingRate?[2,6,7,10,11,14][Math.floor(s.r01()*6)]:-1;
+ if(st===s.pingStep){const g=s.pg;g.on=1;g.ph=0;g.a=0;g.e=1;g.f=s.root*[12,16,24,32][Math.floor(s.r01()*4)];
+  g.gl=Math.pow(.97,1/(.25*sr));g.dec=Math.exp(-1/(.18*sr));s.evP=1}}
+/* one loop voice through one filter set (st: the main's or the layers'), g: its filter's cutoff */
+gen(v,g,st,kq){const s=this,c=s.c;
+ if(v<2){if(st.n!==s.n){st.n=s.n;s.svf(st.nf,s.nsrc,g,kq);st.nb=st.nf.bp*kq*(1.3+.09*c.q)*s.nE}
+  if(v===0)return st.nb;
+  /* METAL: the noise hit rings four tuned modes of a struck bar (root-based); the filter picks which ring */
+  const km=1/(20+c.q*15);let m=0;for(let j=0;j<4;j++){s.svf(st.mr[j],st.nb,s.mg[j],km);m+=st.mr[j].bp*s.MA[j]}return m*s.G1}
+ if(v===2)return s.bubV;
+ /* GHOST CHORD: a minor seventh two octaves up, detuned saws through a resonant low-pass */
+ s.svf(st.cf,s.chX,g,Math.max(kq,.08));return st.cf.lo*s.nE*s.G3}
+render(L,R,n){
+ const s=this,sr=s.sr,c=s.c,t=s.t,EN=s.EN,M=EN-1,TAU=6.283185307,K1=1.12,k=s.kk;
+ let gN=0,gL=0,gW=0,kw=1;
+ for(let i=0;i<n;i++){
+  if((i&31)===0){for(const q in t)c[q]+=(t[q]-c[q])*s.gk;
+   gL=s.tanw(c.elp);kw=1/c.wq;gW=s.tanw(c.water*Math.pow(2,c.motion*Math.sin(TAU*s.lfoW)));
+   const fl=350*Math.pow(6,(Math.sin(TAU*s.lfoP)+1)/2),fr=350*Math.pow(6,(Math.cos(TAU*s.lfoP)+1)/2);
+   let u=s.tanw(fl);s.aL=(u-1)/(u+1);u=s.tanw(fr);s.aR=(u-1)/(u+1)}
+  /* the clock: 16ths, the off ones late by the swing */
+  if(s.playing){s.clk++;
+   if(s.clk>=s.stepLen){s.clk-=s.stepLen;s.step=(s.step+1)&15;if(s.step===0)s.bar++;
+    s.late=(s.step&1)?s.swingS:0;s.pend=true;if((s.step&3)===0&&s.kickOn)s.kickStart()}
+   if(s.pend){if(s.late<=0){s.pend=false;s.fire(s.step)}else s.late--}}
+  /* the kick: a sine falling onto the root, driven, through a low-pass that closes as it dies (the underwater tail) */
+  let ko=0;
+  if(k.on){k.ph+=s.root*(1+2.3*k.pe)/sr;if(k.ph>=1)k.ph-=1;
+   const x=Math.tanh(s.kDrv*Math.sin(TAU*k.ph))/s.kDn*k.ae+s.rnd()*.25*k.ce;
+   s.svf(s.kf,x,s.tanw(150+1100*k.ae*k.ae*k.ae),.6);ko=s.kf.lo*c.klv;
+   k.pe*=k.kp;k.ae*=k.ka;k.ce*=k.kc;if(k.ae<3e-4)k.on=0}
+  /* the pump */
+  s.pumpE*=s.kPump;s.duck+=((1-s.pump*s.pumpE)-s.duck)*s.kDuck;
+  /* the sub drone: two sines on the root a little apart, plus the octave so small speakers hear it */
+  s.ph1+=s.root/sr;if(s.ph1>=1)s.ph1-=1;s.ph2+=s.root*1.0035/sr;if(s.ph2>=1)s.ph2-=1;
+  const sb=Math.tanh(1.4*(Math.sin(TAU*s.ph1)*.65+Math.sin(TAU*s.ph2)*.35+.25*Math.sin(2*TAU*s.ph1)))*c.sub*s.duck;
+  /* the noise loop: gated noise through a resonant band-pass, each hit opening it a little */
+  if(s.nAtk){s.nE+=(s.nPeak*1.1-s.nE)*s.kAtk;if(s.nE>=s.nPeak){s.nE=s.nPeak;s.nAtk=false}}else s.nE*=s.nDec;
+  s.fe*=s.feDec;
+  /* the loop: the main voice through FILTER, plus any layers (faded in and out) through their own LAYER FILTER */
+  const kq=1/c.q,V=s.p.voice,W=[0,0,0,0];let lp=0;
+  for(let v=0;v<4;v++){const g=s.lg[v];s.lg[v]+=(s.held[v]-g)*(s.held[v]>g?s.kLin:s.kLout);W[v]=V===v?1:s.lg[v]}
+  const fm=Math.pow(2,s.fenv*s.fe),gM=s.tanw(c.cut*fm),gLy=s.tanw(c.lcut*fm);
+  if(W[0]>1e-3||W[1]>1e-3){const w=s.rnd();s.nl+=.25*(w-s.nl);s.nsrc=.45*w+1.1*s.nl}
+  if(W[2]>1e-3){let bb=0;/* BUBBLES: short rising chirps scattered through each hit's 16th */
+   for(const u of s.bub){if(!u.on)continue;if(u.wait>0){u.wait--;continue}
+    u.ph+=u.f/sr;if(u.ph>=1)u.ph-=1;u.f*=u.rk;u.a=Math.min(1,u.a+1/(.001*sr));
+    bb+=Math.sin(TAU*u.ph)*u.e*u.a*u.amp;u.e*=u.dec;if(u.e<1e-4)u.on=0}s.bubV=bb*s.G2}
+  if(W[3]>1e-3){let x=0;const nc=s.chR.length*2;for(let j=0;j<nc;j++){const f=s.root*s.chM*s.chR[j>>1]*(j&1?1.004:.996);s.chPh[j]+=f/sr;if(s.chPh[j]>=1)s.chPh[j]-=1;x+=2*s.chPh[j]-1}s.chX=x/Math.sqrt(nc*8)*[1.1,1,.72][s.p.oct]}
+  s.n++;
+  for(let v=0;v<4;v++)if(W[v]>1e-3)lp+=s.gen(v,v===V?gM:gLy,v===V?s.SM:s.SL,kq)*W[v];
+  const no=lp*c.nlv*(1-.5*s.pump*s.pumpE);
+  /* the ticks */
+  let ho=0;s.hE*=s.hDec;if(s.hE>1e-4){s.svf(s.hf,s.rnd(),s.hG,.7);ho=s.hf.bp*.7*s.hE*c.hats*.42}
+  /* the sonar ping */
+  let po=0;const g=s.pg;
+  if(g.on){g.ph+=g.f/sr;if(g.ph>=1)g.ph-=1;g.f*=g.gl;g.a=Math.min(1,g.a+1/(.002*sr));po=Math.sin(TAU*g.ph)*g.a*g.e*.28;g.e*=g.dec;if(g.e<1e-4)g.on=0}
+  /* the tape echo: AMBI-DUB's loop and curve, darker filters and more wow */
+  const ein=no*c.nsend+po*.85+ko*c.ksend+ho*.3;
+  s.ed+=(s.ed_to-s.ed)*s.edK;s.wowPh+=.35/sr;if(s.wowPh>=1)s.wowPh-=1;s.fltPh+=6.3/sr;if(s.fltPh>=1)s.fltPh-=1;
+  const d=s.ed+c.wow*Math.sin(TAU*s.wowPh)+.00025*sr*Math.sin(TAU*s.fltPh);
+  let p=s.ew-Math.min(Math.max(d,64),EN-4);if(p<0)p+=EN;
+  const ki=p|0,f=p-ki,ea=s.eb[ki&M];let y=ea+(s.eb[(ki+1)&M]-ea)*f;
+  s.svf(s.ehp,y,s.gEhp,K1);y=y-K1*s.ehp.bp-s.ehp.lo;s.svf(s.elp,y,gL,K1);y=s.elp.lo;
+  y*=c.drv;y=y>1?1:y<-1?-1:y;y=Math.tanh(1.6*y)*.625;
+  if(!(y===y)){y=0;s.ehp.a=s.ehp.b=s.elp.a=s.elp.b=0;s.bad++}
+  const v=ein+y*c.fb;s.eb[s.ew]=v>3.99?3.99:v<-3.99?-3.99:v;s.ew=(s.ew+1)&M;
+  let eo=y*c.elv*1.1;
+  /* the echo's leveler: on what comes out, not in the loop */
+  s.elEnv+=(eo*eo-s.elEnv)*s.k100;const lv=10*Math.log10(s.elEnv+1e-12),T=-17;
+  const tg=lv>T?Math.pow(10,(T+(lv-T)/6-lv)/20):1;s.elG+=(tg-s.elG)*(tg<s.elG?s.k20:s.k300);eo*=s.elG;
+  /* the top through the phaser, the bed, then everything under water */
+  const top=no+ho+po*.35+eo;
+  s.lfoP+=.11/sr;if(s.lfoP>=1)s.lfoP-=1;s.lfoW+=.05/sr;if(s.lfoW>=1)s.lfoW-=1;s.br+=.09/sr;if(s.br>=1)s.br-=1;
+  s.pfL=s.ap(s.apL,top+.3*s.pfL,s.aL);s.pfR=s.ap(s.apR,top+.3*s.pfR,s.aR);
+  const tl=(top+c.pm*s.pfL)/(1+c.pm)*1.1,tr=(top+c.pm*s.pfR)/(1+c.pm)*1.1;
+  const bth=c.hiss*(.75+.25*Math.sin(TAU*s.br));
+  s.svf(s.hsL,s.rnd(),s.gH,K1);s.svf(s.hsR,s.rnd(),s.gH,K1);
+  let l=ko+sb+tl+s.hsL.lo*bth,r=ko+sb+tr+s.hsR.lo*bth;
+  s.svf(s.wL,l,gW,kw);s.svf(s.wR,r,gW,kw);
+  l=Math.tanh(s.wL.lo*c.mst);r=Math.tanh(s.wR.lo*c.mst);
+  if(!(l===l&&r===r)){l=r=0;s.wL.a=s.wL.b=s.wR.a=s.wR.b=0;s.bad++}
+  L[i]=l;R[i]=r;
+  const a=Math.abs(l)>Math.abs(r)?Math.abs(l):Math.abs(r);if(a>s.pkO)s.pkO=a;if(Math.abs(eo)>s.pkE)s.pkE=Math.abs(eo);
+ }
+ if(s.post&&(s.step!==s.lastStep||s.evK||s.evP)){s.lastStep=s.step;
+  s.post({step:s.step,playing:s.playing,pk:s.pkO,kick:s.evK,ping:s.evP});s.pkO=0;s.pkE=0;s.evK=0;s.evP=0}
+}}
+/*END*/
+{
+const MAIN=[
+ ['filter','K1','FILTER','The chord\'s filter: dark to bright.'],
+ ['water','K2','WATER','How deep it sinks: the low-pass and the phasing on everything.'],
+ ['echo','K3','ECHO','AMBI-DUB\'s curve. Past 85 it spirals.'],
+ ['pressure','K4','PRESSURE','The sub drone, and how hard it pumps against the kick.']];
+const GROUPS=[
+ ['Chord',[['shape','Shape',['MINOR 7','MINOR 9','FOURTHS','FIFTH']],['oct','Octave',['LOW','MID','HIGH']],['pattern','Pattern',['PRESSURE','BALLAST','BIOKINETIC','SPARSE']],['res','Resonance'],['len','Hit length'],['w_res','Res. wobble'],['w_len','Length wobble'],['noise','Level'],['nsend','Into echo']]],
+ ['Kick',[['kick','Level'],['tail','Tail'],['kdrive','Saturation'],['ksend','Into echo']]],
+ ['Echo',[['etime','Time',['1/8','Dotted 1/8','1/4','Dotted 1/4']],['dark','Darkness'],['wow','Wow']]],
+ ['Water and top',[['motion','Water drift'],['hats','Ticks'],['pings','Sonar pings'],['hiss','Tape bed']]],
+ ['Clock and key',[['tempo','Tempo',null,80,140],['wspeed','Wobble speed'],['swing','Swing'],['root','Root',['C','C#','D','D#','E','F','F#','G','G#','A','A#','B']],['master','Master']]]];
+const WK=['filter','water','echo','pressure','res','len','lfilter'];
+const DEF={...new Engine(48000).p,w_filter:25,w_water:0,w_echo:0,w_pressure:0,w_res:0,w_len:0,w_lfilter:0,wspeed:35},KEY='submerged-sketch-1';
+let P={...DEF};const FIX=()=>{P.voice=3;P.fenv=40};try{const j=JSON.parse(localStorage.getItem(KEY)||'{}');for(const k in DEF)if(typeof j[k]==='number')P[k]=j[k]}catch(e){}
+FIX();let ctx=null,node=null,eng=null,an=null,playing=false,kickOn=true,step=-1,stepAt=0,stepDur=60/P.tempo/4,pings=[],kickAt=-9,pk=0;
+const $=id=>document.getElementById(id);
+const send=o=>{if(node)node.port.postMessage(o);else if(eng)eng.set(o)};
+function show(){
+ $('json').value=JSON.stringify(P,null,1);try{localStorage.setItem(KEY,JSON.stringify(P))}catch(e){}
+ document.querySelector('.k[data-k=echo]').classList.toggle('danger',P.echo>85);markMain()}
+function setP(k,v){P[k]=v;if(k.startsWith('w_')){const b=k.slice(2);if(!v)send({[b]:P[b]})}else if(k!=='wspeed')send({[k]:v});if(k==='tempo')stepDur=60/v/4;show()}
+$('main').innerHTML=MAIN.map(([k,n,l,d])=>`<div class="k" data-k="${k}"><div class="nm"><span>${l}</span><output id="o_${k}">${P[k]}</output></div><b>${n}</b><p>${d}</p><input type="range" id="r_${k}" min="0" max="100" value="${P[k]}" aria-label="${l}"><div class="live"><i id="lv_${k}"></i></div><div class="wob"><label for="r_w_${k}">Wobble</label><input type="range" id="r_w_${k}" min="0" max="100" value="${P['w_'+k]}"><output id="o_w_${k}">${P['w_'+k]}</output></div></div>`).join('');
+$('groups').innerHTML=GROUPS.map(([h,rows])=>`<div class="g"><h3>${h}</h3>${rows.map(([k,l,opt,mn,mx])=>opt?
+ `<div class="row"><label for="r_${k}">${l}</label><select id="r_${k}">${opt.map((o,i)=>`<option value="${i}"${i===P[k]?' selected':''}>${o}</option>`).join('')}</select></div>`:
+ `<div class="row"><label for="r_${k}">${l}</label><input type="range" id="r_${k}" min="${mn??0}" max="${mx??100}" value="${P[k]}"><output id="o_${k}">${P[k]}</output></div>`).join('')}</div>`).join('');
+const LN=['NOISE','METAL','BUBBLES'],LK=['KeyA','KeyS','KeyD'];
+$('layers').innerHTML=LN.map((n,i)=>`<button data-v="${i}" aria-pressed="false">${n}<kbd>${LK[i].slice(3)}</kbd></button>`).join('');
+const lb=[...document.querySelectorAll('#layers button')];
+function hold(v,on){const b=lb[v];if((b.getAttribute('aria-pressed')==='true')===on)return;b.setAttribute('aria-pressed',on);send({hold:[v,on]})}
+/* a tap (under .3 s) latches it on, or a tap on a latched one turns it off; a longer hold plays it only while held */
+const lat=[0,0,0],dn=[0,0,0],was=[0,0,0];
+function press(v){if(dn[v])return;dn[v]=performance.now();was[v]=lat[v];hold(v,true)}
+function release(v){if(!dn[v])return;const t=performance.now()-dn[v];dn[v]=0;
+ if(t<300&&!was[v]){lat[v]=1;return}lat[v]=0;hold(v,false)}
+function markMain(){lb.forEach((b,i)=>{b.classList.toggle('main',i===P.voice);b.title=i===P.voice?'This is the main voice already':''})}
+lb.forEach((b,i)=>{b.onpointerdown=e=>{e.preventDefault();b.setPointerCapture(e.pointerId);press(i)};
+ b.onpointerup=b.onpointercancel=b.onlostpointercapture=()=>release(i);b.onkeydown=e=>{if(e.key===' '||e.key==='Enter')e.preventDefault()}});
+addEventListener('keydown',e=>{const v=LK.indexOf(e.code);if(v>=0&&!e.repeat&&!/INPUT|SELECT|TEXTAREA/.test(e.target.tagName))press(v)});
+addEventListener('keyup',e=>{const v=LK.indexOf(e.code);if(v>=0)release(v)});
+addEventListener('blur',()=>lb.forEach((b,i)=>{if(dn[i])release(i)}));
+function bind(){for(const k in DEF){const el=$('r_'+k);if(!el)continue;el.value=P[k];const o=$('o_'+k);if(o)o.textContent=P[k];
+ el.oninput=()=>{const v=+el.value;if(o)o.textContent=v;setP(k,v)}}}
+bind();show();
+async function start(){
+ ctx=new (window.AudioContext||window.webkitAudioContext)({latencyHint:'playback'});
+ an=ctx.createAnalyser();an.fftSize=1024;an.connect(ctx.destination);
+ const onMsg=m=>{if(m.step!==step){step=m.step;stepAt=performance.now()}if(m.kick)kickAt=performance.now();if(m.ping)pings.push({t:performance.now(),s:m.step});pk=Math.max(pk,m.pk)};
+ try{
+  const src=Engine.toString()+`;class W extends AudioWorkletProcessor{constructor(){super();this.e=new Engine(sampleRate);this.e.post=m=>this.port.postMessage(m);this.port.onmessage=m=>this.e.set(m.data)}process(i,o){const a=o[0];this.e.render(a[0],a[1]||a[0],a[0].length);return true}}registerProcessor('submerged',W);`;
+  await ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([src],{type:'text/javascript'})));
+  node=new AudioWorkletNode(ctx,'submerged',{outputChannelCount:[2]});node.port.onmessage=e=>onMsg(e.data);node.connect(an);
+ }catch(e){
+  eng=new Engine(ctx.sampleRate);eng.post=onMsg;const sp=ctx.createScriptProcessor(2048,0,2);
+  sp.onaudioprocess=ev=>{const b=ev.outputBuffer;eng.render(b.getChannelData(0),b.getChannelData(1),b.length)};sp.connect(an);node=null;
+ }
+ send({...P,kickOn});
+}
+$('play').onclick=async()=>{try{if(!ctx)await start();await ctx.resume()}catch(e){$('note').textContent='Audio could not start in this browser.';return}
+ playing=!playing;send({playing});$('play').textContent=playing?'Stop':'Play';$('play').classList.toggle('on',playing);$('play').setAttribute('aria-pressed',playing)};
+$('kickOn').onclick=()=>{kickOn=!kickOn;send({kickOn});$('kickOn').setAttribute('aria-pressed',kickOn)};
+$('reset').onclick=()=>{P={...DEF};FIX();send(P);bind();show()};
+$('copy').onclick=async()=>{$('json').select();try{await navigator.clipboard.writeText($('json').value);$('note').textContent='Copied.'}catch(e){$('note').textContent='Selected: copy it with your keyboard.'}};
+addEventListener('keydown',e=>{if(e.code==='Space'&&!/INPUT|SELECT|TEXTAREA|BUTTON/.test(e.target.tagName)){e.preventDefault();$('play').click()}});
+/* the wobble: AMBI-DUB's, one shared LFO, each knob by its own depth, each a little out of step */
+let wph=0,wt=performance.now();
+setInterval(()=>{const now=performance.now(),dt=(now-wt)/1000;wt=now;const sp=P.wspeed/100;
+ wph=(wph+dt*(.02+sp*sp*1.2)*6.2831853)%(6.2831853*64);const o={};
+ WK.forEach((k,i)=>{const w=P['w_'+k];const v=w?Math.min(100,Math.max(0,P[k]+w*.5*Math.sin(wph+i*1.7))):P[k];
+  if(w)o[k]=v;const t=$('lv_'+k);if(t)t.style.left=`calc(${v}% - 1.5px)`});
+ if(Object.keys(o).length)send(o)},33);
+/* the scope */
+const cv=$('scope'),cx=cv.getContext('2d'),wave=new Float32Array(1024);
+const PATS=new Engine(8000).PAT;
+const still=matchMedia('(prefers-reduced-motion: reduce)').matches;
+function draw(){
+ const W=cv.clientWidth,H=cv.clientHeight,dp=devicePixelRatio||1;if(cv.width!==W*dp){cv.width=W*dp;cv.height=H*dp}
+ cx.setTransform(dp,0,0,dp,0,0);const X=W/2,Y=H/2,R=Math.min(W,H)/2-10,now=performance.now();
+ const bg=cx.createRadialGradient(X,Y,R*.1,X,Y,R);bg.addColorStop(0,'#0f3a40');bg.addColorStop(1,'#071c20');
+ cx.clearRect(0,0,W,H);cx.fillStyle=bg;cx.beginPath();cx.arc(X,Y,R,0,7);cx.fill();
+ cx.strokeStyle='#1d5560';cx.lineWidth=1;for(let i=1;i<=4;i++){cx.beginPath();cx.arc(X,Y,R*i/4.3,0,7);cx.stroke()}
+ const pat=PATS[P.pattern];
+ const frac=playing?Math.min(1,(now-stepAt)/1000/stepDur):0,ang=st=>(st/16)*Math.PI*2-Math.PI/2;
+ if(playing&&step>=0&&!still){const a=ang(step+frac);const gr=cx.createConicGradient?cx.createConicGradient(a-0.9,X,Y):null;
+  if(gr){gr.addColorStop(0,'rgba(127,214,207,0)');gr.addColorStop(.14,'rgba(127,214,207,.28)');gr.addColorStop(.1432,'rgba(127,214,207,0)');cx.fillStyle=gr;cx.beginPath();cx.arc(X,Y,R,0,7);cx.fill()}
+  cx.strokeStyle='#7fd6cf';cx.lineWidth=2;cx.beginPath();cx.moveTo(X,Y);cx.lineTo(X+Math.cos(a)*R,Y+Math.sin(a)*R);cx.stroke()}
+ for(let st=0;st<16;st++){const a=ang(st),rr=R*.84,acc=pat[st],cur=playing&&st===step;
+  cx.fillStyle=cur?'#e6efe9':acc?'rgba(127,214,207,'+(.35+acc*.6)+')':'#1d5560';
+  cx.beginPath();cx.arc(X+Math.cos(a)*rr,Y+Math.sin(a)*rr,(acc?4+acc*9:3)*(cur?1.3:1),0,7);cx.fill()}
+ pings=pings.filter(p=>now-p.t<2400);for(const p of pings){const a=ang(p.s),q=(now-p.t)/2400,px=X+Math.cos(a)*R*.55,py=Y+Math.sin(a)*R*.55;
+  cx.strokeStyle='rgba(255,122,92,'+(1-q)+')';cx.lineWidth=2;for(let j=0;j<3;j++){const rq=q*R*.5-j*14;if(rq>0){cx.beginPath();cx.arc(px,py,rq,0,7);cx.stroke()}}}
+ const kq=Math.max(0,1-(now-kickAt)/350);cx.fillStyle='rgba(230,239,233,'+(.15+.7*kq)+')';cx.beginPath();cx.arc(X,Y,R*(.08+.06*kq),0,7);cx.fill();
+ if(an){an.getFloatTimeDomainData(wave);cx.strokeStyle='rgba(127,214,207,.8)';cx.lineWidth=1.5;cx.beginPath();
+  for(let i=0;i<256;i++){const a=i/256*Math.PI*2,rr=R*.42+wave[i*4]*R*.3;const px=X+Math.cos(a)*rr,py=Y+Math.sin(a)*rr;i?cx.lineTo(px,py):cx.moveTo(px,py)}cx.closePath();cx.stroke()}
+ const m=$('mOut');m.style.width=Math.min(100,pk*100)+'%';m.style.background=pk>.9?'#ff7a5c':'#7fd6cf';pk*=.92;
+ requestAnimationFrame(draw)}
+requestAnimationFrame(draw);
+}
+</script>
+</body>
+</html>

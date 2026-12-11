@@ -1,10 +1,10 @@
 name: Feedback
-description: How AMBI-DUB plays and sounds for you
+description: How SUBMERGED plays and sounds for you
 labels: [feedback]
 body:
   - type: markdown
     attributes:
-      value: Thanks for trying AMBI-DUB. Anything is useful, short or long.
+      value: Thanks for trying SUBMERGED. Anything is useful, short or long.
   - type: textarea
     id: notes
     attributes:
@@ -16,8 +16,8 @@ body:
     id: settings
     attributes:
       label: Settings
-      description: The voice, key, rhythm and knob settings you were using, if it matters.
-      placeholder: e.g. Organ, A minor, HALF-TIME, pad at 60, kick on
+      description: The chord, root, pattern, layers and knob settings you were using, if it matters.
+      placeholder: e.g. MINOR 9, F, BALLAST, METAL latched, ECHO at 80
   - type: input
     id: version
     attributes:
