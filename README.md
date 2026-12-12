@@ -2,7 +2,7 @@
 
 Submerged dub techno for the M-Vave FM-1, after Porter Ricks and Basic Channel. A deep 4/4 kick, a sub drone that
 pumps against it, and a ghost chord buried under a slow resonant low-pass, all soaked in AMBI-DUB's tape echo. Noise,
-metal and bubbles layer in and out on the keys.
+metal and bubbles layer in and out on the keys, and four crushed sirens fire bursts into the echo.
 
 You play it like a dub engineer, by riding a few knobs. Nothing rides them for you, but each one can wobble on its
 own if you ask it to.
@@ -29,6 +29,7 @@ Working name, in development: there's no release yet.
 | Keys | |
 | --- | --- |
 | F3 NOISE, G3 METAL, A3 BUBBLES | the layers. Tap to latch on or off; hold to play it only while held. Hold a layer key and turn K1 for the layer filter |
+| F#3 WAIL, G#3 ZAP, A#3 ALARM, B3 RISE | the sirens. Tap for a burst, hold to keep it going. Hold a siren key and turn K1 for their speed, K2 pitch, K3 grit, K4 how much goes into the echo |
 | Middle C and up | AMBI-DUB's glitch keys, held: C Stutter, D Slow stutter, E Reverse, F Lossy, G Dropout, A Echo throw, B Filter dive, C# Slicer. Every octave |
 
 **GLO pages:** SELECT picks a page, then hold GLO and turn K1 to K4.
@@ -40,6 +41,7 @@ Working name, in development: there's no release yet.
 | MIX | loop level | loop into the echo | ticks | sonar pings |
 | ECHO | time (1/8, dotted 1/8, 1/4, dotted 1/4) | darkness | wow | water drift |
 | CLOCK | tempo (80 to 140) | swing | wobble speed | output |
+| SIREN | a tap's length (1/16, 1/8, dotted 1/8, 1/4) | the sirens' level | the sirens into the echo | GRIT: everything but the kick and sub crushed |
 
 | Other controls | |
 | --- | --- |

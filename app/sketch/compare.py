@@ -19,6 +19,7 @@ def js(secs, o):
 
 def port(secs, o):
     out = os.path.join(TMP, 'port.f32')
+    if 'spitch' in o: o = dict(o, spitch=50 + o['spitch'] / 2)   # the port's pitch reaches lower: the sketch's 0 is 50
     args = [f'{k}={v}' for k, v in o.items() if k != 'holds'] + [f'L{h}=1' for h in o.get('holds', [])]
     subprocess.run([C_RENDER, out, str(secs)] + args, check=True, stderr=subprocess.DEVNULL)
     return np.fromfile(out, dtype='<f4').reshape(-1, 2)
@@ -49,3 +50,7 @@ report('snapshot 2 (ghost chord jam)', dict(filter=71, water=48, echo=67, pressu
        tempo=94, swing=16, root=11, master=41))
 for h, nm in enumerate(['NOISE', 'METAL', 'BUBBLES']):
     report(nm, dict(QUIET, echo=0, kick=0, pressure=0, holds=[h]), secs=30)
+for m, nm in enumerate(['WAIL', 'ZAP', 'ALARM', 'RISE']):
+    report('siren ' + nm + ', held, crushed (sketch pitch 0, grit 100)', dict(QUIET, noise=0, kick=0, pressure=0, echo=0, siren=m,
+           spitch=0, sgrit=100, sspeed=44), secs=6)
+report('siren WAIL, clean, into the echo, GRIT 60', dict(QUIET, noise=0, kick=0, pressure=0, siren=0, sgrit=0, grit=60), secs=8)

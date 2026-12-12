@@ -26,8 +26,10 @@ volatile sb_cfg_t sb_cfg = {
     40.0f, 55.0f, 40.0f,                 /* dark, wow, motion */
     35.0f, 30.0f, 35.0f, 70.0f,          /* hats, pings, hiss, master */
     20.0f, 124.0f,                       /* swing, tempo */
-    5, SB_SHAPE_MIN7, 1, 0, 1, 0, 1, {0, 0, 0}};
-volatile uint8_t sb_step, sb_ping_step;
+    20.0f, 60.0f, 100.0f, 50.0f,         /* grit; the sirens' level, into the echo, grit */
+    50.0f, 75.0f,                        /* their speed, pitch (the sketch's 50) */
+    5, SB_SHAPE_MIN7, 1, 0, 1, 0, 1, {0, 0, 0}, 1};
+volatile uint8_t sb_step, sb_ping_step, sb_siren_on;
 volatile uint32_t sb_kicks, sb_pings, sb_hits, sb_limited, sb_bad, sb_busy_us;
 volatile float sb_peak, sb_echo_peak, sb_layer_lvl[3];
 static volatile uint8_t prof_reset;
@@ -85,6 +87,37 @@ FDI float sin2pi(float ph)
     return p * x;
 }
 FDI float wrap1(float p) { return p >= 1.0f ? p - 1.0f : p; }
+FDI float f_exp2(float x)                /* 2^x for -20..20, to 1e-6 */
+{
+    union {
+        float f;
+        uint32_t u;
+    } b;
+    int32_t i;
+    float f, p;
+    x = f_clamp(x, -20.0f, 20.0f);
+    i = (int32_t)x;
+    if ((float)i > x)
+        i--;
+    f = x - (float)i;
+    p = 1.0f + f * (0.6931472f + f * (0.2402265f + f * (0.05550411f + f * (0.009618129f + f * 0.001333355f))));
+    b.u = (uint32_t)(i + 127) << 23;
+    return p * b.f;
+}
+/* the sketch's crush: held for `hold` samples, rounded to 1/lev */
+typedef struct { float c, h; } crush_t;
+FDI float crush(crush_t *z, float x, float hold, float lev)
+{
+    if (hold <= 1.0001f && lev > 16000.0f)
+        return x;
+    z->c += 1.0f;
+    if (z->c >= hold) {
+        float v = x * lev;
+        z->c -= hold;
+        z->h = (float)(int32_t)(v + (v >= 0.0f ? 0.5f : -0.5f)) / lev;
+    }
+    return z->h;
+}
 FDI float f_sqrt(float x)                /* fastmath.h's, inlined */
 {
     union {
@@ -144,7 +177,7 @@ static int32_t ceil_i(float x)
 }
 
 /* ---------------------------------------------------------- the queue --- */
-enum { EV_FX = 1 };
+enum { EV_FX = 1, EV_SIREN };
 typedef struct { uint8_t type, arg; } ev_t;
 #define NQ 16u
 static ev_t q[NQ];
@@ -155,6 +188,15 @@ void sb_fx(int fx, int on)
         return;
     q[q_w % NQ].type = EV_FX;
     q[q_w % NQ].arg = (uint8_t)(fx | (on ? 0x80 : 0));
+    q_w++;
+}
+
+void sb_siren(int mode, int on)
+{
+    if (mode < 0 || mode >= SN_N || q_w - q_r >= NQ)
+        return;
+    q[q_w % NQ].type = EV_SIREN;
+    q[q_w % NQ].arg = (uint8_t)(mode | (on ? 0x80 : 0));
     q_w++;
 }
 
@@ -191,7 +233,7 @@ static struct {
     float root, beat, stepLen, swingS, pump, kDecay, kDrv, kDn, nDec, fenv, pingRate, ed_to, len, res;
     float chInc[10], chGain;
     int nc;
-    uint8_t pattern, kickOn, layer[3];
+    uint8_t pattern, kickOn, layer[3], sburst;
 } s;
 /* the kick */
 static struct {
@@ -221,6 +263,15 @@ static int pingStep = -1;
 static float apL[8], apR[8], pfL, pfR, aL, aR;
 static float wowPh, fltPh, elEnv, elG = 1.0f, lfoW, lfoP, br;
 static float gL, kw = 1.0f, gW;
+/* the siren, and GRIT (the sketch's crushes) */
+static struct {
+    float env, ph, lph, burst;
+    uint8_t held, mode;
+} sn;
+static crush_t crL, crR, crS;
+static struct {
+    float base[SN_N], spd[SN_N], lv, send, drv, dn_inv, hold, lev, crHold, crLev, kSa, kSr;
+} sp;
 /* the clock */
 static float clk;
 static uint8_t step = 15, pend, playing;
@@ -562,7 +613,7 @@ SB_RAM void sb_run(uint32_t m)
     int32_t *out = r_out;
     float kg = sg.kg, gM = sg.gM, gLy = sg.gLy, eg = sg.eg, dvg = sg.dvg, pk = r_pk, epk = r_epk;
     for (i = 0; i < m; i++) {
-        float W0, W1, W2, ko = 0.0f, sb, lp = 0.0f, no, ho = 0.0f, po = 0.0f, ein, y, eo, top, l, r, lo, bp, nb = 0.0f;
+        float W0, W1, W2, ko = 0.0f, sb, lp = 0.0f, no, ho = 0.0f, po = 0.0f, so = 0.0f, ein, y, eo, top, l, r, lo, bp, nb = 0.0f;
         /* the layers fade in (0.4 s) and out (0.8 s) */
         for (j = 0; j < 3; j++) {
             float g = lg[j], h = s.layer[j] ? 1.0f : 0.0f;
@@ -683,8 +734,36 @@ SB_RAM void sb_run(uint32_t m)
             if (pg.e < 1e-4f)
                 pg.on = 0;
         }
+        /* the siren: WAIL (a triangle sweep), ZAP (a falling zap every 16th), ALARM (two tones), RISE (rising
+         * sweeps) */
+        if (sn.burst > 0.0f)
+            sn.burst -= 1.0f;
+        {
+            float gt = (sn.held || sn.burst > 0.0f) ? 1.0f : 0.0f;
+            sn.env += (gt - sn.env) * (gt > sn.env ? sp.kSa : sp.kSr);
+        }
+        if (sn.env > 1e-4f) {
+            uint32_t m = sn.mode;
+            float b = sp.base[m], rate, L, f, x;
+            rate = m == SN_WAIL ? 5.5f * sp.spd[m] : m == SN_ZAP ? SB_SR / sg.sd : m == SN_ALARM ? 3.5f * sp.spd[m]
+                                                                                                : 1.6f * sp.spd[m];
+            sn.lph = wrap1(sn.lph + rate * (1.0f / SB_SR));
+            L = sn.lph;
+            if (m == SN_WAIL)
+                f = b * f_exp2((1.0f - 4.0f * f_abs(L - 0.5f)) * (7.0f / 12.0f));
+            else if (m == SN_ZAP)
+                f = b * 2.0f * f_exp2(-L * 3.5f);
+            else if (m == SN_ALARM)
+                f = b * (L < 0.5f ? 1.0f : 1.335f);
+            else
+                f = b * 0.5f * f_exp2(L * 2.0f);
+            sn.ph += f * (1.0f / SB_SR);
+            sn.ph -= (float)(int32_t)sn.ph;
+            x = f_tanh(sp.drv * sin2pi(sn.ph)) * sp.dn_inv;
+            so = crush(&crS, x, sp.hold, sp.lev) * sn.env * sp.lv;
+        }
         /* the tape echo: AMBI-DUB's loop and curve, darker filters and more wow */
-        ein = (no * c[T_NSEND] + po * 0.85f + ko * c[T_KSEND] + ho * 0.3f) * c[T_EIN];
+        ein = (no * c[T_NSEND] + po * 0.85f + ko * c[T_KSEND] + ho * 0.3f + so * sp.send) * c[T_EIN];
         if (!f_ok(ein)) {
             ein = 0.0f;
             r_bad++;
@@ -729,7 +808,7 @@ SB_RAM void sb_run(uint32_t m)
         eo *= eg;
         eg += sg.deg;
         /* the top through the phaser, the bed, then everything under water */
-        top = no + ho + po * 0.35f + eo;
+        top = no + ho + po * 0.35f + eo + so;
         {
             float x = top + 0.3f * pfL, xr = top + 0.3f * pfR, hl, hr;
             for (j = 0; j < 4; j++) {
@@ -746,8 +825,9 @@ SB_RAM void sb_run(uint32_t m)
             pfR = xr;
             svf(&hsL, rnds(), sg.gH, K1, &hl, &bp);
             svf(&hsR, rnds(), sg.gH, K1, &hr, &bp);
-            l = ko + sb + (top + c[T_PM] * pfL) * sg.pmn + hl * sg.bth;
-            r = ko + sb + (top + c[T_PM] * pfR) * sg.pmn + hr * sg.bth;
+            /* GRIT: the top crushed; the kick and the sub stay deep */
+            l = ko + sb + crush(&crL, (top + c[T_PM] * pfL) * sg.pmn, sp.crHold, sp.crLev) + hl * sg.bth;
+            r = ko + sb + crush(&crR, (top + c[T_PM] * pfR) * sg.pmn, sp.crHold, sp.crLev) + hr * sg.bth;
         }
         svf(&wL, l, gW, kw, &l, &bp);
         svf(&wR, r, gW, kw, &r, &bp);
@@ -871,6 +951,25 @@ static void prep(const sb_cfg_t *p)
     s.pingRate = p->pings * 0.01f;
     s.len = p->len;
     s.res = p->res;
+    {                                    /* the sirens, and GRIT */
+        int m;
+        float g = fm_clampf(p->sgrit, 0.0f, 100.0f) * 0.01f, gr = fm_clampf(p->grit, 0.0f, 100.0f) * 0.01f;
+        float b = s.root * fm_exp2f(1.0f + fm_clampf(p->spitch, 0.0f, 100.0f) * 0.04f),
+              v = fm_exp2f((fm_clampf(p->sspeed, 0.0f, 100.0f) - 50.0f) / 25.0f);
+        for (m = 0; m < SN_N; m++) {
+            sp.base[m] = b;
+            sp.spd[m] = v;
+        }
+        sp.lv = p->slevel * 0.01f * 0.25f;
+        sp.send = p->ssend * 0.01f;
+        sp.drv = 1.0f + g * 9.0f;
+        sp.dn_inv = 1.0f / fm_tanhf(sp.drv);
+        sp.hold = 1.0f + g * g * 7.0f;
+        sp.lev = fm_exp2f(13.0f - g * 8.0f);
+        sp.crHold = 1.0f + gr * gr * 10.0f;
+        sp.crLev = fm_exp2f(15.0f - gr * 10.0f);
+        s.sburst = p->sburst < 4 ? p->sburst : 1;
+    }
     s.pattern = p->pattern < SB_NPAT ? p->pattern : 0;
     s.kickOn = p->kick_on;
     s.layer[0] = p->layer[0];
@@ -1096,6 +1195,11 @@ void sb_init(void)
     sg.k100 = 1.0f / (0.1f * SB_SR);
     sg.gk = 1.0f - fm_expf(-32.0f / (0.05f * SB_SR));   /* the sketch's glide: every 32 samples, 50 ms */
     sg.gkf = 1.0f - fm_expf(-32.0f / (0.005f * SB_SR));
+    sp.kSa = 1.0f / (0.003f * SB_SR);
+    sp.kSr = 1.0f / (0.015f * SB_SR);
+    sn.env = sn.burst = 0.0f;
+    sn.held = 0;
+    crL.c = crL.h = crR.c = crR.h = crS.c = crS.h = 0.0f;
     sg.gEhp = tanw(180.0f);
     sg.gH = tanw(3000.0f);
     c_root = 255;
@@ -1132,6 +1236,17 @@ void sb_render(int32_t *lr, uint32_t n, float gain)
                 qloop_pick(s.stepLen);
             if (fx == FX_SLICER && gfx[fx])
                 sl_idx = (sl_idx + 1) % 6;
+        } else if (e->type == EV_SIREN) {
+            int m = e->arg & 0x7F;
+            if (e->arg & 0x80) {
+                if (!sn.held || sn.mode != m)
+                    sn.lph = 0.0f;
+                sn.mode = (uint8_t)m;
+                sn.held = 1;
+                sn.burst = (float)(s.sburst + 1u) * s.stepLen;
+            } else if (m == sn.mode) {
+                sn.held = 0;
+            }
         }
         q_r++;
     }
@@ -1193,6 +1308,7 @@ void sb_render(int32_t *lr, uint32_t n, float gain)
         sb_echo_peak = r_epk;
     for (i = 0; i < 3; i++)
         sb_layer_lvl[i] = lg[i];
+    sb_siren_on = (uint8_t)(sn.env > 0.01f);
     {
         uint32_t us = (plat_ticks24() - t0) / PLAT_TICKS_PER_US;
         if (prof_reset) {

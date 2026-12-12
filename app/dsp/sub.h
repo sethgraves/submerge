@@ -27,6 +27,10 @@ typedef struct {
     float hats, pings, hiss, master;     /* ticks, sonar pings, the tape bed, the soft clip's drive */
     float swing;                         /* 0..100: the off 16ths up to a third of a 16th late */
     float tempo;                         /* bpm, 80..140 */
+    float grit;                          /* 0..100: the top crushed (fewer bits, a lower rate); not the kick, sub */
+    float slevel, ssend, sgrit;          /* the sirens: level; into the echo (to 200); their own grit */
+    float sspeed, spitch;                /* the sirens' speed and pitch, 0..100 (pitch: the sketch's 0 is 50 here,
+                                          * from two octaves lower up to the sketch's top) */
     uint8_t root;                        /* 0..11, C..B: the root is that note in octave 1 (F1: 43.7 Hz) */
     uint8_t shape;                       /* the chord: SB_SHAPE_* */
     uint8_t oct;                         /* 0..2: LOW, MID, HIGH */
@@ -35,6 +39,7 @@ typedef struct {
     uint8_t run;                         /* the pattern playing */
     uint8_t kick_on;
     uint8_t layer[3];                    /* NOISE, METAL, BUBBLES on (latched or held) */
+    uint8_t sburst;                      /* a siren tap's length: 1/16, 1/8, dotted 1/8, 1/4 */
 } sb_cfg_t;
 
 enum { SB_SHAPE_MIN7, SB_SHAPE_MIN9, SB_SHAPE_FOURTHS, SB_SHAPE_FIFTH, SB_NSHAPE };
@@ -54,6 +59,10 @@ void sb_shed(void);                      /* too much at once: the bubbles stop *
 /* the glitch keys (AMBI-DUB's), held: before the echo Slow stutter, Lossy, Dropout; after it the rest */
 enum { FX_STUTTER, FX_SLOW, FX_REVERSE, FX_LOSSY, FX_DROP, FX_THROW, FX_DIVE, FX_SLICER, FX_N };
 void sb_fx(int fx, int on);
+/* the sirens, held: down starts a burst (and keeps it going while held), up lets the burst finish */
+enum { SN_WAIL, SN_ZAP, SN_ALARM, SN_RISE, SN_N };
+void sb_siren(int mode, int on);
+extern volatile uint8_t sb_siren_on;     /* a siren sounding */
 
 /* for the screen and the tests */
 extern volatile uint8_t sb_step;         /* the 16th playing, 0..15 */

@@ -52,7 +52,8 @@ static double run(double secs, FILE *f, double *peak)
     return blocks ? sqrt(acc / (blocks * 512.0)) : 0.0;
 }
 static const sb_cfg_t DEF = {45, 40, 45, 55, 55, 45, 55, 70, 60, 80, 35, 40, 10, 40, 55, 40, 35, 30, 35, 70, 20, 124,
-                             5, 0, 1, 0, 1, 0, 1, {0, 0, 0}};
+                             20, 60, 100, 50, 50, 75,
+                             5, 0, 1, 0, 1, 0, 1, {0, 0, 0}, 1};
 static void fresh(void)                  /* the power-on settings, everything silent */
 {
     memcpy((void *)&sb_cfg, &DEF, sizeof DEF);
@@ -365,6 +366,53 @@ int main(int argc, char **argv)
             printf("swing 100: the off 16th %.3f of a 16th late (want 0.33; at %ld, %ld)\n", late, at[0], at[1]);
             if (fabs(late - 0.33) > 0.01) fails++;
         }
+    }
+    /* 11. the sirens: a tap's burst ends on its own (as long as BURST says), held they go on; every siren at its
+     *     nastiest, fully into the echo (200) with GRIT at 100: no bad values, held by the limiter */
+    {
+        int m;
+        fresh();
+        sb_cfg.run = 1;
+        run(1, 0, 0);
+        for (m = 0; m < SN_N; m++) {
+            long n = 0;
+            sb_siren(m, 1);
+            sb_render(buf, 64, 1.0f);
+            sb_siren(m, 0);
+            while (sb_siren_on && n < 44100) {
+                sb_render(buf, 64, 1.0f);
+                n += 64;
+            }
+            /* (the burst, then its 15 ms fade to 1 %: 0.069 s) */
+            printf("siren %d: a tap sounded %.3f s (BURST 1/8 and its fade: %.3f)\n", m, (n + 64) / 44100.0,
+                   2 * 15.0 / 124 + 0.069);
+            if (fabs((n + 64) / 44100.0 - (2 * 15.0 / 124 + 0.069)) > 0.01) fails++;
+        }
+        sb_siren(SN_RISE, 1);
+        run(3, 0, 0);
+        printf("siren held 3 s: %s\n", sb_siren_on ? "still on" : "stopped");
+        if (!sb_siren_on) fails++;
+        sb_siren(SN_RISE, 0);
+        fresh();
+        sb_cfg.run = 1; sb_cfg.ssend = 200; sb_cfg.sgrit = 100; sb_cfg.grit = 100; sb_cfg.slevel = 100; sb_cfg.echo = 95;
+        sb_cfg.spitch = 0; sb_cfg.sspeed = 100;
+        snprintf(p, sizeof p, "%s/sirens.wav", dir);
+        f = wav_open(p);
+        pk = 0;
+        run(2, f, &pk);
+        for (m = 0; m < 16; m++) {
+            sb_siren(m & 3, 1);
+            run(0.1, f, &pk);
+            sb_siren(m & 3, 0);
+            run(0.6, f, &pk);
+            if (m == 8) { sb_cfg.spitch = 100; sb_cfg.sspeed = 0; sb_fx(FX_THROW, 1); }
+        }
+        sb_fx(FX_THROW, 0);
+        sb_cfg.echo = 60;
+        run(6, f, &pk);
+        wav_close(f);
+        printf("sirens at their nastiest: peak %.3f, bad %u\n", pk, sb_bad);
+        if (sb_bad || pk > 0.9) fails++;
     }
     printf(fails ? "FAILED %d\n" : "ok\n", fails);
     return fails != 0;

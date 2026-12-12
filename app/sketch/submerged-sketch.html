@@ -43,7 +43,7 @@ h1{font-size:clamp(32px,4.4vw,48px);line-height:1.05;margin:0 0 8px;font-weight:
 .k.danger output{color:var(--coral)}
 input[type=range]{width:100%;height:44px;accent-color:var(--aqua);background:transparent}
 .k.danger input{accent-color:var(--coral)}
-.layers{margin-top:16px}.layers b{display:block;font-size:13px;color:var(--dim);font-weight:500;margin-bottom:6px}#layers{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}#layers button{touch-action:none;user-select:none;-webkit-user-select:none;padding:0 6px;font-size:14px;line-height:1.2}#layers button kbd{display:block;font:12px 'Archivo Narrow',sans-serif;color:var(--dim)}#layers button[aria-pressed=true]{background:var(--aqua);color:#04201f}#layers button[aria-pressed=true] kbd{color:#04201f}#layers button.main{opacity:.45}
+.layers{margin-top:16px}.layers b{display:block;font-size:13px;color:var(--dim);font-weight:500;margin-bottom:6px}#layers{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}#sirens{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}#sirens button{touch-action:none;user-select:none;-webkit-user-select:none;padding:0 6px;font-size:14px;line-height:1.2}#sirens button kbd{display:block;font:12px 'Archivo Narrow',sans-serif;color:var(--dim)}#sirens button[aria-pressed=true]{background:var(--coral);color:#2a0a03}#sirens button[aria-pressed=true] kbd{color:#2a0a03}#layers button{touch-action:none;user-select:none;-webkit-user-select:none;padding:0 6px;font-size:14px;line-height:1.2}#layers button kbd{display:block;font:12px 'Archivo Narrow',sans-serif;color:var(--dim)}#layers button[aria-pressed=true]{background:var(--aqua);color:#04201f}#layers button[aria-pressed=true] kbd{color:#04201f}#layers button.main{opacity:.45}
 
 .lrow{margin-top:8px}
 
@@ -55,7 +55,7 @@ input[type=range]{width:100%;height:44px;accent-color:var(--aqua);background:tra
  <div class="top">
   <div>
    <h1>Submerged: the core, in the browser</h1>
-   <p class="sub">Kick, sub drone, a ghost chord with noise, metal and bubbles to layer in, watery ticks, sonar pings and AMBI-DUB's tape echo, all under one slow low-pass. The four big knobs are the ones you'd ride on the FM-1. Tune by ear, then copy the settings out.</p>
+   <p class="sub">Kick, sub drone, a ghost chord with noise, metal and bubbles to layer in, watery ticks, sonar pings, sirens and AMBI-DUB's tape echo, all under one slow low-pass. The four big knobs are the ones you'd ride on the FM-1. Tune by ear, then copy the settings out.</p>
    <div class="bar">
     <button id="play" aria-pressed="false">Play</button>
     <button class="tog" id="kickOn" aria-pressed="true">Kick</button>
@@ -66,6 +66,7 @@ input[type=range]{width:100%;height:44px;accent-color:var(--aqua);background:tra
     <div class="row lrow"><label for="r_lfilter">Layer filter</label><input type="range" id="r_lfilter" min="0" max="100" value="55"><output id="o_lfilter">55</output></div>
     <div class="live"><i id="lv_lfilter"></i></div>
     <div class="row"><label for="r_w_lfilter">Layer wobble</label><input type="range" id="r_w_lfilter" min="0" max="100" value="0"><output id="o_w_lfilter">0</output></div></div>
+   <div class="layers"><b>Sirens: tap for a burst, hold to keep it going</b><div id="sirens"></div></div>
   </div>
   <div class="fig" id="fig"><canvas id="scope"></canvas></div>
  </div>
@@ -113,7 +114,7 @@ textarea{width:100%;min-height:150px;background:#03100f;color:var(--ink);border:
    <h2>Output</h2>
    <p>Peak level. If it sits in coral, the master soft-clip is working hard.</p>
    <div class="meter"><i id="mOut"></i></div>
-   <p style="margin-top:18px">Keys: space plays and stops. Tap or hold A, S or D for the layers. The echo keeps ringing when you stop, like PLAY on AMBI-DUB.</p>
+   <p style="margin-top:18px">Keys: space plays and stops. Tap or hold A, S or D for the layers, W, E, R or F for the sirens. The echo keeps ringing when you stop, like PLAY on AMBI-DUB.</p>
   </div>
  </div>
 </section>
@@ -135,6 +136,7 @@ constructor(sr){
  s.ph1=0;s.ph2=0;s.nE=0;s.nPeak=0;s.nAtk=false;s.fe=0;s.nl=0;
  s.hE=0;s.hDec=0;s.hG=0.5;
  s.pg={on:0,ph:0,f:0,e:0,a:0,gl:1,dec:1};s.pingStep=-1;
+ s.sn={held:0,mode:0,burst:0,env:0,ph:0,lph:0,t:0};s.crL={c:0,h:0};s.crR={c:0,h:0};s.crS={c:0,h:0};
  s.wowPh=0;s.fltPh=0;s.elEnv=0;s.elG=1;s.lfoW=0;s.lfoP=0;s.br=0;
  s.pkO=0;s.pkE=0;s.evK=0;s.evP=0;s.post=null;s.lastStep=-1;s.bad=0;
  /* the noise loop's patterns: an accent per 16th, 0 is a rest */
@@ -148,7 +150,8 @@ constructor(sr){
  s.G1=.085;s.G2=.18;s.G3=.4;s.held=[0,0,0,0];s.lg=[0,0,0,0];
  s.p={filter:45,water:40,echo:45,pressure:55,res:55,len:45,fenv:40,pattern:0,noise:70,nsend:60,
   kick:80,tail:35,kdrive:40,ksend:10,hats:35,pings:30,wow:55,dark:40,etime:1,motion:40,hiss:35,
-  tempo:124,swing:20,root:5,master:70,voice:3,lfilter:55,shape:0,oct:1};
+  tempo:124,swing:20,root:5,master:70,voice:3,lfilter:55,shape:0,oct:1,
+  spitch:50,sspeed:50,sburst:1,sgrit:50,slevel:60,ssend:100,grit:20};
  s.SH=[[0,3,7,10],[0,3,7,10,14],[0,5,10,15],[0,7,12]];
  s.MR=[1,2.756,5.404,8.933];s.MA=[1,.7,.5,.35];s.CH=[1,1.1892,1.4983,1.7818];
  s.t={};s.c={};s.set({});for(const k in s.t)s.c[k]=s.t[k];s.ed=s.ed_to;
@@ -157,11 +160,14 @@ rnd(){let x=this.seed;x^=x<<13;x^=x>>>17;x^=x<<5;this.seed=x;return x/2147483648
 r01(){return this.rnd()*.5+.5}
 tanw(f){return Math.tan(Math.PI*Math.min(Math.max(f,10),this.sr*.45)/this.sr)}
 svf(z,x,g,k){const a1=1/(1+g*(g+k)),a2=g*a1,a3=g*a2,v3=x-z.b,v1=a1*z.a+a2*v3,v2=z.b+a2*z.a+a3*v3;z.a=2*v1-z.a;z.b=2*v2-z.b;z.lo=v2;z.bp=v1}
+crush(z,x,hold,lev){if(hold<=1.0001&&lev>16000)return x;z.c+=1;if(z.c>=hold){z.c-=hold;z.h=Math.round(x*lev)/lev}return z.h}
 ap(m,x,a){for(let i=0;i<4;i++){const y=a*x+m[2*i]-a*m[2*i+1];m[2*i]=x;m[2*i+1]=y;x=y}return x}
 set(o){
  const s=this,p=Object.assign(s.p,o),sr=s.sr,t=s.t;
  if('kickOn' in o)s.kickOn=!!o.kickOn;
  if(o.hold)s.held[o.hold[0]]=o.hold[1]?1:0;
+ /* a siren key: down starts a burst (and keeps it going while held), up lets the burst finish */
+ if(o.siren){const sn=s.sn,[m,on]=o.siren;if(on){if(!sn.held||sn.mode!==m){sn.lph=0;sn.t=0}sn.mode=m;sn.held=1;sn.burst=[1,2,3,4][s.p.sburst]*s.stepLen}else if(m===sn.mode)sn.held=0}
  s.chR=s.SH[p.shape].map(x=>Math.pow(2,x/12));s.chM=[2,4,8][p.oct];
  s.kLin=1/(.4*sr);s.kLout=1/(.8*sr);
  s.beat=60/p.tempo*sr;s.stepLen=s.beat/4;s.swingS=p.swing/100*.33*s.stepLen;
@@ -182,6 +188,10 @@ set(o){
  s.kAtk=1/(.003*sr);s.feDec=Math.exp(-1/(.09*sr));s.kPump=Math.exp(-1/(.14*sr));s.kDuck=1/(.004*sr);
  s.edK=1/(.15*sr);s.k100=1/(.1*sr);s.k20=1/(.02*sr);s.k300=1/(.3*sr);s.gk=1-Math.exp(-32/(.05*sr));
  s.gEhp=s.tanw(180);s.gH=s.tanw(3000);
+ /* the siren: pitch off the root, speed, its own grit (drive toward a square, then crushed); GRIT crushes the top */
+ s.snBase=s.root*Math.pow(2,3+p.spitch/100*2);s.snSpd=Math.pow(2,(p.sspeed-50)/25);s.snLv=p.slevel/100*.25;s.snSend=p.ssend/100;
+ const sg=p.sgrit/100;s.snDrv=1+sg*9;s.snDn=Math.tanh(s.snDrv);s.snHold=1+sg*sg*7;s.snLev=Math.pow(2,13-sg*8);
+ const gr=p.grit/100;s.crHold=1+gr*gr*10;s.crLev=Math.pow(2,15-gr*10);s.kSa=1/(.003*sr);s.kSr=1/(.015*sr);
  if('playing' in o){s.playing=!!o.playing;if(s.playing){s.step=15;s.clk=s.stepLen;s.bar=-1}}
 }
 kickStart(){const k=this.kk,sr=this.sr;k.on=1;k.ph=0;k.pe=1;k.ae=1;k.ce=1;
@@ -253,8 +263,17 @@ render(L,R,n){
   /* the sonar ping */
   let po=0;const g=s.pg;
   if(g.on){g.ph+=g.f/sr;if(g.ph>=1)g.ph-=1;g.f*=g.gl;g.a=Math.min(1,g.a+1/(.002*sr));po=Math.sin(TAU*g.ph)*g.a*g.e*.28;g.e*=g.dec;if(g.e<1e-4)g.on=0}
+  /* the siren: WAIL (a triangle sweep), ZAP (a falling zap every 16th), ALARM (two tones), RISE (rising sweeps) */
+  let so=0;const sn=s.sn;if(sn.burst>0)sn.burst--;
+  {const gt=(sn.held||sn.burst>0)?1:0;sn.env+=(gt-sn.env)*(gt>sn.env?s.kSa:s.kSr)}
+  if(sn.env>1e-4){const m=sn.mode,b=s.snBase;let f;sn.t++;
+   const rate=m===0?5.5*s.snSpd:m===1?sr/s.stepLen:m===2?3.5*s.snSpd:1.6*s.snSpd;
+   sn.lph+=rate/sr;if(sn.lph>=1)sn.lph-=1;const L=sn.lph;
+   f=m===0?b*Math.pow(2,(1-4*Math.abs(L-.5))*7/12):m===1?b*2*Math.pow(2,-L*3.5):m===2?b*(L<.5?1:1.335):b*.5*Math.pow(2,L*2);
+   sn.ph+=f/sr;if(sn.ph>=1)sn.ph-=1;
+   so=s.crush(s.crS,Math.tanh(s.snDrv*Math.sin(TAU*sn.ph))/s.snDn,s.snHold,s.snLev)*sn.env*s.snLv}
   /* the tape echo: AMBI-DUB's loop and curve, darker filters and more wow */
-  const ein=no*c.nsend+po*.85+ko*c.ksend+ho*.3;
+  const ein=no*c.nsend+po*.85+ko*c.ksend+ho*.3+so*s.snSend;
   s.ed+=(s.ed_to-s.ed)*s.edK;s.wowPh+=.35/sr;if(s.wowPh>=1)s.wowPh-=1;s.fltPh+=6.3/sr;if(s.fltPh>=1)s.fltPh-=1;
   const d=s.ed+c.wow*Math.sin(TAU*s.wowPh)+.00025*sr*Math.sin(TAU*s.fltPh);
   let p=s.ew-Math.min(Math.max(d,64),EN-4);if(p<0)p+=EN;
@@ -268,10 +287,11 @@ render(L,R,n){
   s.elEnv+=(eo*eo-s.elEnv)*s.k100;const lv=10*Math.log10(s.elEnv+1e-12),T=-17;
   const tg=lv>T?Math.pow(10,(T+(lv-T)/6-lv)/20):1;s.elG+=(tg-s.elG)*(tg<s.elG?s.k20:s.k300);eo*=s.elG;
   /* the top through the phaser, the bed, then everything under water */
-  const top=no+ho+po*.35+eo;
+  const top=no+ho+po*.35+eo+so;
   s.lfoP+=.11/sr;if(s.lfoP>=1)s.lfoP-=1;s.lfoW+=.05/sr;if(s.lfoW>=1)s.lfoW-=1;s.br+=.09/sr;if(s.br>=1)s.br-=1;
   s.pfL=s.ap(s.apL,top+.3*s.pfL,s.aL);s.pfR=s.ap(s.apR,top+.3*s.pfR,s.aR);
-  const tl=(top+c.pm*s.pfL)/(1+c.pm)*1.1,tr=(top+c.pm*s.pfR)/(1+c.pm)*1.1;
+  /* GRIT: the top crushed (fewer bits, a lower rate); the kick and the sub stay deep */
+  const tl=s.crush(s.crL,(top+c.pm*s.pfL)/(1+c.pm)*1.1,s.crHold,s.crLev),tr=s.crush(s.crR,(top+c.pm*s.pfR)/(1+c.pm)*1.1,s.crHold,s.crLev);
   const bth=c.hiss*(.75+.25*Math.sin(TAU*s.br));
   s.svf(s.hsL,s.rnd(),s.gH,K1);s.svf(s.hsR,s.rnd(),s.gH,K1);
   let l=ko+sb+tl+s.hsL.lo*bth,r=ko+sb+tr+s.hsR.lo*bth;
@@ -295,7 +315,8 @@ const GROUPS=[
  ['Chord',[['shape','Shape',['MINOR 7','MINOR 9','FOURTHS','FIFTH']],['oct','Octave',['LOW','MID','HIGH']],['pattern','Pattern',['PRESSURE','BALLAST','BIOKINETIC','SPARSE']],['res','Resonance'],['len','Hit length'],['w_res','Res. wobble'],['w_len','Length wobble'],['noise','Level'],['nsend','Into echo']]],
  ['Kick',[['kick','Level'],['tail','Tail'],['kdrive','Saturation'],['ksend','Into echo']]],
  ['Echo',[['etime','Time',['1/8','Dotted 1/8','1/4','Dotted 1/4']],['dark','Darkness'],['wow','Wow']]],
- ['Water and top',[['motion','Water drift'],['hats','Ticks'],['pings','Sonar pings'],['hiss','Tape bed']]],
+ ['Water and top',[['motion','Water drift'],['hats','Ticks'],['pings','Sonar pings'],['hiss','Tape bed'],['grit','Grit']]],
+ ['Siren',[['sburst','Burst',['1/16','1/8','Dotted 1/8','1/4']],['spitch','Pitch'],['sspeed','Speed'],['sgrit','Grit'],['slevel','Level'],['ssend','Into echo',null,0,150]]],
  ['Clock and key',[['tempo','Tempo',null,80,140],['wspeed','Wobble speed'],['swing','Swing'],['root','Root',['C','C#','D','D#','E','F','F#','G','G#','A','A#','B']],['master','Master']]]];
 const WK=['filter','water','echo','pressure','res','len','lfilter'];
 const DEF={...new Engine(48000).p,w_filter:25,w_water:0,w_echo:0,w_pressure:0,w_res:0,w_len:0,w_lfilter:0,wspeed:35},KEY='submerged-sketch-1';
@@ -326,6 +347,16 @@ lb.forEach((b,i)=>{b.onpointerdown=e=>{e.preventDefault();b.setPointerCapture(e.
 addEventListener('keydown',e=>{const v=LK.indexOf(e.code);if(v>=0&&!e.repeat&&!/INPUT|SELECT|TEXTAREA/.test(e.target.tagName))press(v)});
 addEventListener('keyup',e=>{const v=LK.indexOf(e.code);if(v>=0)release(v)});
 addEventListener('blur',()=>lb.forEach((b,i)=>{if(dn[i])release(i)}));
+/* the sirens: W E R F, like the black keys over A S D */
+const SN=['WAIL','ZAP','ALARM','RISE'],SK=['KeyW','KeyE','KeyR','KeyF'];
+$('sirens').innerHTML=SN.map((n,i)=>`<button data-s="${i}" aria-pressed="false">${n}<kbd>${SK[i].slice(3)}</kbd></button>`).join('');
+const sbn=[...document.querySelectorAll('#sirens button')];
+function siren(i,on){const b=sbn[i];if((b.getAttribute('aria-pressed')==='true')===on)return;b.setAttribute('aria-pressed',on);send({siren:[i,on]})}
+sbn.forEach((b,i)=>{b.onpointerdown=e=>{e.preventDefault();b.setPointerCapture(e.pointerId);siren(i,true)};
+ b.onpointerup=b.onpointercancel=b.onlostpointercapture=()=>siren(i,false);b.onkeydown=e=>{if(e.key===' '||e.key==='Enter')e.preventDefault()}});
+addEventListener('keydown',e=>{const v=SK.indexOf(e.code);if(v>=0&&!e.repeat&&!/INPUT|SELECT|TEXTAREA/.test(e.target.tagName))siren(v,true)});
+addEventListener('keyup',e=>{const v=SK.indexOf(e.code);if(v>=0)siren(v,false)});
+addEventListener('blur',()=>sbn.forEach((b,i)=>siren(i,false)));
 function bind(){for(const k in DEF){const el=$('r_'+k);if(!el)continue;el.value=P[k];const o=$('o_'+k);if(o)o.textContent=P[k];
  el.oninput=()=>{const v=+el.value;if(o)o.textContent=v;setP(k,v)}}}
 bind();show();
