@@ -28,114 +28,103 @@ turn K4 5
 expect filter 55
 expect water 30
 expect pressure 65
-# the layers: F3 (key 0) tapped latches NOISE, tapped again drops it
+# the layers, while held: F3 (key 0) NOISE; a tap is a moment of it and nothing stays on
 key 0 down
-wait 40
+wait 600
+expect noise_on 1
 key 0 up
 wait 100
-expect noise_on 1
-wait 2000
+expect noise_on 0
 key 0 down
 wait 40
 key 0 up
 wait 100
 expect noise_on 0
-# G3 (key 2) held past 0.3 s: METAL only while held
+# G3 (key 2) METAL held
 key 2 down
 wait 1500
 expect metal_on 1
 key 2 up
 wait 100
 expect metal_on 0
-# A3 (key 4) held with K1 turned: the layer filter, and BUBBLES stays off once let go
+# A3 (key 4) BUBBLES held with K1 turned: the layer filter, FILTER untouched
 key 4 down
 wait 200
+expect bubbles_on 1
 turn K1 -5
+shot layers.png
 key 4 up
 wait 100
 expect lfilter 45
 expect filter 55
 expect bubbles_on 0
-# latched first, then held with K1 turned: it stays latched
-key 4 down
-wait 40
-key 4 up
-wait 100
-expect bubbles_on 1
-key 4 down
-wait 400
-turn K1 3
-key 4 up
-wait 100
-expect bubbles_on 1
-expect lfilter 51
-shot layers.png
-wait 3000
-key 4 down
-wait 40
-key 4 up
-wait 100
-expect bubbles_on 0
-# the GLO pages: LOOP's resonance; SELECT to KICK, its level; to ECHO, its time and darkness (to 150)
-press GLO
+# the page buttons latch: ENV the LOOP page (resonance), tapped again the main knobs
+tap ENV
+expect page 0
 turn K1 -5
-release GLO
 expect res 45
-turn SELECT 1
+expect filter 55
+tap ENV
+expect page -1
+turn K1 1
+expect filter 57
+turn K1 -1
+# SEL the KICK page: its level; straight to FX, the ECHO page: its time and darkness (to 150)
+tap SEL
 expect page 1
-press GLO
 turn K1 -10
-release GLO
 expect kick_level 60
-turn SELECT 2
+tap FX
 expect page 3
-press GLO
 turn K1 2
 turn K2 60
-shot glo.png
-release GLO
+shot page.png
 expect etime 3
 expect dark 150
-# the loop into the echo, on MIX, to 150
-turn SELECT -1
+# EDIT the MIX page: the loop into the echo, to 150
+tap EDIT
 expect page 2
-press GLO
 turn K2 60
-release GLO
 expect nsend 150
 wait 4000
 expect bad 0
-# CLOCK: tempo down to its floor
-turn SELECT 2
+# GLO the CLOCK page: swing; SELECT the tempo, down to its floor (wherever the knobs are)
+tap GLO
 expect page 4
-press GLO
-turn K1 -60
-release GLO
+turn K2 5
+tap GLO
+expect page -1
+turn SELECT -60
 expect tempo 80
 wait 4000
 expect bad 0
-# LFO held: FILTER's wobble depth, not its value; resonance's on the LOOP page
+# LFO held: FILTER's wobble depth, not its value; resonance's with the LOOP page up
 press LFO
 turn K1 10
 release LFO
 expect wob_filter 45
 expect filter 55
-turn SELECT 2
-expect page 0
+tap ENV
 press LFO
-press GLO
 turn K1 10
-release GLO
 release LFO
+tap ENV
 expect wob_res 20
-# the chord, its octave, the pattern, the root, the kick, PLAY
+expect page -1
+# the chord's shape, OCT+ and OCT- its octave (to its ends), the pattern, the root, the kick, PLAY
 turn PRESET 1
 expect shape 1
-press GLO
-turn PRESET 1
-release GLO
+tap OCT+
 expect oct 2
-expect shape 1
+tap OCT+
+expect oct 2
+tap OCT-
+tap OCT-
+tap OCT-
+expect oct 0
+tap OCT+
+tap OCT+
+expect oct 2
 tap SEQ
 expect pattern 1
 turn ALGO 2
@@ -208,14 +197,13 @@ expect sgrit 70
 expect ssend 140
 expect filter 55
 wait 3000
-# the SIREN page: its burst, level, into the echo (to 200), GRIT
-turn SELECT -1
+# REC the SIREN page: its burst, level, into the echo (to 200), GRIT
+tap REC
 expect page 5
-press GLO
 turn K1 1
 turn K3 40
 turn K4 20
-release GLO
+tap REC
 expect sburst 2
 expect ssend 200
 expect grit 60

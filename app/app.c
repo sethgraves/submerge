@@ -4,23 +4,22 @@
  * is AMBI-DUB's way of playing (sethgraves/fm1-fog): ride a few knobs like a dub engineer, nothing rides them for you.
  *
  *   K1 FILTER  K2 WATER  K3 ECHO  K4 PRESSURE           the main knobs
- *   GLO held: the four knobs of the page SELECT picks:
- *     LOOP   resonance, hit length, layer filter, tape bed (hiss)
- *     KICK   level, tail, saturation, into the echo
- *     MIX    the loop's level, the loop into the echo, ticks, sonar pings
- *     ECHO   time (1/8, dotted 1/8, 1/4, dotted 1/4), darkness, wow, the water's drift
- *     CLOCK  tempo, swing, wobble speed, output (the soft clip's drive)
- *     SIREN  a tap's burst length, the sirens' level, into the echo, GRIT (the top crushed)
+ *   The page buttons: tap one and K1..K4 play its page (the button lit); tap it again for the main knobs
+ *     ENV   LOOP   resonance, hit length, layer filter, tape bed (hiss)
+ *     FX    ECHO   time (1/8, dotted 1/8, 1/4, dotted 1/4), darkness, wow, the water's drift
+ *     SEL   KICK   level, tail, saturation, into the echo
+ *     EDIT  MIX    the loop's level, the loop into the echo, ticks, sonar pings
+ *     REC   SIREN  a tap's burst length, the sirens' level, into the echo, GRIT (the top crushed)
+ *     GLO   CLOCK  tempo, swing, wobble speed, output (the soft clip's drive)
  *   LFO held + a knob: that knob's wobble depth instead of its value (FILTER, WATER, ECHO, PRESSURE, resonance, hit
  *     length and layer filter wobble; 0: still)
- *   F3 NOISE  G3 METAL  A3 BUBBLES: tap to latch a layer on or off, hold (past 0.3 s) to play it only while held;
- *     a layer key held + K1: the layer filter
+ *   F3 NOISE  G3 METAL  A3 BUBBLES: the layers, while held; a layer key held + K1: the layer filter
  *   F#3 WAIL  G#3 ZAP  A#3 ALARM  B3 RISE: the sirens, a burst on a tap, on while held. A siren key held: K1 the
  *     sirens' speed, K2 their pitch, K3 their grit, K4 into the echo
  *   Middle C and up: AMBI-DUB's glitch keys, held: C Stutter, D Slow stutter, E Reverse, F Lossy, G Dropout, A Echo
  *     throw, B Filter dive, C# Slicer (every octave)
- *   PRESET the chord's shape (GLO + PRESET its octave)  SEQ the pattern  ALGORITHM the root  ARP the kick on / off
- *   PLAY the pattern on / off (the echo rings on)  SAVE the power-on sound  HOME a meter for testing
+ *   SELECT the tempo  PRESET the chord's shape  OCT- / OCT+ its octave  SEQ the pattern  ALGORITHM the root
+ *   ARP the kick on / off  PLAY the pattern on / off (the echo rings on)  SAVE the power-on sound  HOME a meter
  *
  * The keys: their analog readings at the stock depth, and a key back down within 50 ms of letting go is the same
  * press (a bounce): JAZZBIENT's, found with KEYTEST on the FM-1.
@@ -66,6 +65,7 @@ static const uint8_t PAGE[NPAGE][4] = {{P_RES, P_LEN, P_LFILTER, P_HISS},
                                        {P_ETIME, P_DARK, P_WOW, P_MOTION},
                                        {P_TEMPO, P_SWING, P_WSPEED, P_MASTER},
                                        {P_SBURST, P_SLEVEL, P_SSEND, P_GRIT}};
+static const uint8_t PAGE_BTN[NPAGE] = {B_ENV, B_SEL, B_EDIT, B_FX, B_GLO, B_REC};   /* the button for each page */
 static const uint8_t SIREN_KNOBS[4] = {P_SSPEED, P_SPITCH, P_SGRIT, P_SSEND};   /* a siren key held */
 static const char *const SN_NAME[SN_N] = {"WAIL", "ZAP", "ALARM", "RISE"};
 static const char *const ET_NAME[SB_NETIME] = {"1/8", "DOTTED 1/8", "1/4", "DOTTED 1/4"};
@@ -75,7 +75,7 @@ static const char *const OCT_NAME[3] = {"LOW", "MID", "HIGH"};
 static const char *const L_NAME[3] = {"NOISE", "METAL", "BUBBLES"};
 
 /* -------------------------------------------------------------- settings --- */
-#define SET_MAGIC 0x53554232u            /* "SUB2" */
+#define SET_MAGIC 0x53554233u            /* "SUB3" */
 typedef struct {
     uint32_t magic;
     uint8_t key;                         /* the root, 0..11, C..B */
@@ -83,8 +83,7 @@ typedef struct {
     uint8_t v[NP];
     uint8_t wob[NP];                     /* 0..100 (the ones wob_ok says) */
     uint8_t shape, oct, pattern, kick;
-    uint8_t page;                        /* the GLO page */
-    uint8_t rsv[3];
+    uint8_t rsv[4];
 } settings_t;
 static settings_t set;
 static uint8_t set_dirty;
@@ -108,14 +107,13 @@ static void settings_defaults(void)
     set.oct = 1;
     set.pattern = 0;
     set.kick = 1;
-    set.page = 0;
 }
 
 static int settings_ok(void)
 {
     int i;
     if (set.magic != SET_MAGIC || set.key > 11 || set.run > 1 || set.shape >= SB_NSHAPE || set.oct > 2
-        || set.pattern >= SB_NPAT || set.kick > 1 || set.page >= NPAGE)
+        || set.pattern >= SB_NPAT || set.kick > 1)
         return 0;
     for (i = 0; i < NP; i++)
         if (set.v[i] < P_MIN[i] || set.v[i] > P_MAX[i] || set.wob[i] > 100 || (set.wob[i] && !wob_ok(i)))
@@ -133,9 +131,8 @@ static void text_cat(char *d, const char *s)
     *d = 0;
 }
 
-/* the layers: tap to latch, hold to play while held (the sketch's) */
-static uint8_t lat[3], was[3], tweaked[3];
-static uint32_t dn[3];                   /* when its key went down (0: up) */
+/* the layers: on while their keys are held */
+static uint8_t dn[3];
 
 static void cfg_push(void)               /* the values (with wobble) to the engine */
 {
@@ -177,7 +174,7 @@ static void cfg_push(void)               /* the values (with wobble) to the engi
     sb_cfg.sspeed = live[P_SSPEED];
     sb_cfg.spitch = live[P_SPITCH];
     for (i = 0; i < 3; i++)
-        sb_cfg.layer[i] = (uint8_t)(lat[i] || dn[i]);
+        sb_cfg.layer[i] = dn[i];
 }
 
 /* the wobble: AMBI-DUB's, one shared LFO, each knob riding it by its own depth, each a little out of step */
@@ -227,7 +224,8 @@ static struct {
     uint32_t msg_until;
     uint32_t held, btn;                  /* keys down (after the bounce filter); buttons held */
     uint32_t pend_off[NKEYS];            /* a sensed key let go then, not yet passed on (0: none) */
-    uint8_t glo, lfo, redraw, redraw_ring, redraw_keys, redraw_tabs;
+    int8_t page;                         /* the latched page (-1: the main knobs) */
+    uint8_t lfo, redraw, redraw_ring, redraw_keys, redraw_tabs;
     uint32_t xruns_at, kick_ms, kicks_seen, ping_ms, pings_seen;
 } ui;
 
@@ -288,27 +286,13 @@ static void speak(void)
 static int layer_of(int note) { return note == 53 ? 0 : note == 55 ? 1 : note == 57 ? 2 : -1; }
 static void layer_press(int v)
 {
-    if (dn[v])
-        return;
-    dn[v] = plat_ms() | 1u;
-    was[v] = lat[v];
-    tweaked[v] = 0;
+    dn[v] = 1;
     cfg_push();
     ui.redraw_keys = 1;
 }
 static void layer_release(int v)
 {
-    uint32_t held_ms;
-    if (!dn[v])
-        return;
-    held_ms = plat_ms() - dn[v];
     dn[v] = 0;
-    if (tweaked[v])                      /* held to set the layer filter: it stays as it was */
-        lat[v] = was[v];
-    else if (held_ms < 300u && !was[v])  /* a tap: latched on */
-        lat[v] = 1;
-    else                                 /* a tap on a latched one, or a hold let go: off */
-        lat[v] = 0;
     cfg_push();
     ui.redraw_keys = 1;
 }
@@ -447,6 +431,17 @@ static void knob_turn(int p, int32_t d)
     }
 }
 
+/* what K1..K4 play: a held siren's controls, else the layer filter on K1 while a layer key is held, else the
+ * latched page, else the main knobs */
+static int knob_param(int k)
+{
+    if (sn_knobs >= 0)
+        return SIREN_KNOBS[k];
+    if (k == 0 && layer_held())
+        return P_LFILTER;
+    return ui.page >= 0 ? PAGE[ui.page][k] : MAIN[k];
+}
+
 static void input(void)
 {
     uint32_t k, btn = plat_buttons(), now = plat_ms(), raw;
@@ -487,13 +482,34 @@ static void input(void)
         }
     }
     /* buttons */
-    ui.glo = (uint8_t)((btn >> B_GLO) & 1u);
     ui.lfo = (uint8_t)((btn >> B_LFO) & 1u);
     for (k = 0; k < NB; k++) {
         uint32_t bit = 1u << k;
         if (!(btn & bit) || (ui.btn & bit))
             continue;
+        {                                /* a page button: its page, or back to the main knobs */
+            int pg;
+            for (pg = 0; pg < NPAGE; pg++)
+                if (PAGE_BTN[pg] == k)
+                    break;
+            if (pg < NPAGE) {
+                ui.page = (int8_t)(ui.page == pg ? -1 : pg);
+                app_say(ui.page < 0 ? "MAIN KNOBS" : PAGE_NAME[pg], "");
+                ui.redraw = ui.redraw_tabs = 1;
+                continue;
+            }
+        }
         switch (k) {
+        case B_OCTDN:                    /* the chord's octave */
+        case B_OCTUP:
+            if (k == B_OCTDN ? set.oct > 0 : set.oct < 2) {
+                set.oct = (uint8_t)(set.oct + (k == B_OCTUP ? 1 : -1));
+                set_dirty = 1;
+                cfg_push();
+            }
+            app_say("OCTAVE", OCT_NAME[set.oct]);
+            ui.redraw_ring = 1;
+            break;
         case B_PLAY:                     /* the pattern on and off; the echo rings on */
             set.run = (uint8_t)!set.run;
             set_dirty = 1;
@@ -549,17 +565,8 @@ static void input(void)
         ui.redraw = ui.redraw_tabs = 1;
     ui.btn = btn;
     /* the encoders */
-    if ((d = plat_enc(EN_SELECT)) != 0) {   /* the page GLO plays */
-        set.page = (uint8_t)(((int32_t)set.page + d % NPAGE + NPAGE) % NPAGE);
-        app_say("GLO PAGE", PAGE_NAME[set.page]);
-        ui.redraw_tabs = 1;
-    }
-    if (ui.glo && (d = plat_enc(EN_PRESET)) != 0) {   /* GLO held: the chord's octave */
-        set.oct = (uint8_t)(((int32_t)set.oct + d % 3 + 3) % 3);
-        set_dirty = 1;
-        cfg_push();
-        app_say("OCTAVE", OCT_NAME[set.oct]);
-    }
+    if ((d = plat_enc(EN_SELECT)) != 0)   /* the tempo */
+        knob_turn(P_TEMPO, d);
     if ((d = plat_enc(EN_PRESET)) != 0) {   /* the chord's shape */
         set.shape = (uint8_t)(((int32_t)set.shape + d % SB_NSHAPE + SB_NSHAPE) % SB_NSHAPE);
         set_dirty = 1;
@@ -574,29 +581,14 @@ static void input(void)
     }
     for (k = 0; k < 4; k++)
         if ((d = plat_enc((int)(EN_K1 + k))) != 0) {
-            int p = ui.glo ? PAGE[set.page][k] : MAIN[k];
-            if (sn_knobs >= 0 && !ui.glo)  /* a siren key held: its speed, pitch, grit, into the echo */
-                p = SIREN_KNOBS[k];
-            else if (k == 0 && layer_held() && !ui.glo) {   /* a layer key held: K1 is the layer filter */
-                int v;
-                p = P_LFILTER;
-                for (v = 0; v < 3; v++)
-                    if (dn[v])
-                        tweaked[v] = 1;
-            }
+            int p = knob_param((int)k);
             knob_turn(p, d);
         }
     /* the lights: the latched layers' keys, the held keys; PLAY while the pattern runs, ARP with the kick on, GLO
      * and LFO while held, SAVE when there's something to save */
     {
         uint32_t keys = ui.held, b;
-        if (lat[0])
-            keys |= 1u << 0;
-        if (lat[1])
-            keys |= 1u << 2;
-        if (lat[2])
-            keys |= 1u << 4;
-        b = (set.run ? 1u << B_PLAY : 0u) | (set.kick ? 1u << B_ARP : 0u) | (ui.glo ? 1u << B_GLO : 0u)
+        b = (set.run ? 1u << B_PLAY : 0u) | (set.kick ? 1u << B_ARP : 0u) | (ui.page >= 0 ? 1u << PAGE_BTN[ui.page] : 0u)
             | (ui.lfo ? 1u << B_LFO : 0u) | (set_dirty ? 1u << B_SAVE : 0u);
         plat_glow(1);
         plat_leds(b, keys);
@@ -633,12 +625,12 @@ static void draw_top(void)
      * knob really is */
     cv_begin(240, 30, C_SBG);
     for (k = 0; k < 4; k++) {
-        int p = ui.glo ? PAGE[set.page][k] : sn_knobs >= 0 ? SIREN_KNOBS[k] : MAIN[k];
+        int p = knob_param((int)k);
         int32_t kx = 8 + (int32_t)k * 58, w, val = set.v[p];
-        uint16_t c = ui.glo ? C_SINK : C_SAQUA;
+        uint16_t c = ui.page >= 0 ? C_SINK : C_SAQUA;
         if (p == P_ECHO && set.v[p] > 85)
             c = C_SCORAL;
-        if (sn_knobs >= 0 && !ui.glo)
+        if (sn_knobs >= 0)
             c = C_SCORAL;
         if (p == P_ETIME) {
             cv_text(kx, 0, &FONT_XS, ET_SHORT[set.v[p] & 3], ui.lfo ? C_SAQUA : C_SDIM);
@@ -738,10 +730,10 @@ static void draw_tabs(void)              /* the GLO pages, the one SELECT picked
     cv_begin(240, 20, C_SBG);
     for (i = 0; i < NPAGE; i++) {
         int32_t x = 2 + i * 40;
-        int on = i == set.page;
-        cv_rect(x, 2, 38, 16, on ? (ui.glo ? C_SAQUA : C_SLINE) : C_SPANEL);
+        int on = i == ui.page;
+        cv_rect(x, 2, 38, 16, on ? C_SAQUA : C_SPANEL);
         cv_text(x + (38 - text_w(&FONT_XS, PAGE_NAME[i])) / 2, 2, &FONT_XS, PAGE_NAME[i],
-                on ? (ui.glo ? C_SBG : C_SINK) : C_SDIM);
+                on ? C_SBG : C_SDIM);
     }
     cv_blit(0, 182);
 }
@@ -753,7 +745,7 @@ static void draw_keys(void)              /* the layer keys, lit while on, with t
     for (i = 0; i < 3; i++) {
         static const char *const KN[3] = {"F", "G", "A"};
         int32_t x = 4 + i * 79, w = (int32_t)(sb_layer_lvl[i] * 74.0f);
-        int on = lat[i] || dn[i];
+        int on = dn[i];
         cv_rect(x, 2, 76, 32, C_SPANEL);
         cv_rect(x + 1, 30, w, 3, C_SAQUA);
         cv_text(x + 6, 8, &FONT_XS, KN[i], C_SDIM);
@@ -769,11 +761,12 @@ void app_ui_init(void)
     sn_cfg.drive = 0;
     lcd_fill(0, 0, 240, 240, C_SBG);
     ui.redraw = ui.redraw_ring = ui.redraw_keys = ui.redraw_tabs = 1;
+    ui.page = -1;
 }
 
 void app_frame(void)
 {
-    static uint32_t last_msg, last_step = 99, last_glo, last_lfo, last_wob, last_lvl, last_siren;
+    static uint32_t last_msg, last_step = 99, last_lfo, last_wob, last_lvl, last_siren;
     uint32_t now = plat_ms(), lvl;
     input();
     wobble();
@@ -798,8 +791,7 @@ void app_frame(void)
         last_step = sb_step;
         ui.redraw_ring = 1;
     }
-    if (ui.glo != last_glo || ui.lfo != last_lfo) {
-        last_glo = ui.glo;
+    if (ui.lfo != last_lfo) {
         last_lfo = ui.lfo;
         ui.redraw = ui.redraw_tabs = 1;
     }
@@ -873,7 +865,7 @@ int app_expect(const char *what, int *got)
     else if (!strcmp(what, "pattern"))
         *got = set.pattern;
     else if (!strcmp(what, "page"))
-        *got = set.page;
+        *got = ui.page;
     else if (!strcmp(what, "dirty"))
         *got = set_dirty;
     else if (!strcmp(what, "noise_on"))

@@ -28,24 +28,26 @@ Working name, in development: there's no release yet.
 
 | Keys | |
 | --- | --- |
-| F3 NOISE, G3 METAL, A3 BUBBLES | the layers. Tap to latch on or off; hold to play it only while held. Hold a layer key and turn K1 for the layer filter |
+| F3 NOISE, G3 METAL, A3 BUBBLES | the layers, while held. Hold a layer key and turn K1 for the layer filter |
 | F#3 WAIL, G#3 ZAP, A#3 ALARM, B3 RISE | the sirens. Tap for a burst, hold to keep it going. Hold a siren key and turn K1 for their speed, K2 pitch, K3 grit, K4 how much goes into the echo |
 | Middle C and up | AMBI-DUB's glitch keys, held: C Stutter, D Slow stutter, E Reverse, F Lossy, G Dropout, A Echo throw, B Filter dive, C# Slicer. Every octave |
 
-**GLO pages:** SELECT picks a page, then hold GLO and turn K1 to K4.
+**Pages:** tap a page button and K1 to K4 play its page (the button stays lit). Tap it again for the main knobs.
 
-| Page | K1 | K2 | K3 | K4 |
-| --- | --- | --- | --- | --- |
-| LOOP | resonance | hit length | layer filter | tape bed |
-| KICK | level | tail | saturation | into the echo |
-| MIX | loop level | loop into the echo | ticks | sonar pings |
-| ECHO | time (1/8, dotted 1/8, 1/4, dotted 1/4) | darkness | wow | water drift |
-| CLOCK | tempo (80 to 140) | swing | wobble speed | output |
-| SIREN | a tap's length (1/16, 1/8, dotted 1/8, 1/4) | the sirens' level | the sirens into the echo | GRIT: everything but the kick and sub crushed |
+| Button | Page | K1 | K2 | K3 | K4 |
+| --- | --- | --- | --- | --- | --- |
+| ENV | LOOP | resonance | hit length | layer filter | tape bed |
+| FX | ECHO | time (1/8, dotted 1/8, 1/4, dotted 1/4) | darkness | wow | water drift |
+| SEL | KICK | level | tail | saturation | into the echo |
+| EDIT | MIX | loop level | loop into the echo | ticks | sonar pings |
+| REC | SIREN | a tap's length (1/16 to 1/4) | the sirens' level | the sirens into the echo | GRIT: everything but the kick and sub crushed |
+| GLO | CLOCK | tempo (80 to 140) | swing | wobble speed | output |
 
 | Other controls | |
 | --- | --- |
-| PRESET | the chord: MINOR 7, MINOR 9, FOURTHS, FIFTH (with GLO held: LOW, MID or HIGH) |
+| SELECT | tempo |
+| PRESET | the chord: MINOR 7, MINOR 9, FOURTHS, FIFTH |
+| OCT- / OCT+ | the chord's octave: LOW, MID, HIGH |
 | SEQ | the pattern: PRESSURE, BALLAST, BIOKINETIC, SPARSE |
 | ALGORITHM | the root |
 | ARP | the kick on and off |
@@ -55,7 +57,7 @@ Working name, in development: there's no release yet.
 | HOME | a meter for testing: the busiest moment's CPU, dropouts and kicks |
 
 **Wobble:** hold LFO and turn a knob to set how much it wobbles instead of its value. It works on FILTER, WATER, ECHO,
-PRESSURE, and on resonance, hit length and layer filter (LFO and GLO held, LOOP page). 0 is still.
+PRESSURE, and on resonance, hit length and layer filter (the LOOP page up). 0 is still.
 
 Power-on sound: the sketch's. F, 124 bpm, MINOR 7, PRESSURE, the kick on, FILTER wobbling a little.
 
