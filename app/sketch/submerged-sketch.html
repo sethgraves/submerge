@@ -134,7 +134,7 @@ constructor(sr){
  s.apL=new Float32Array(8);s.apR=new Float32Array(8);s.pfL=0;s.pfR=0;s.aL=0;s.aR=0;
  s.clk=0;s.step=15;s.bar=-1;s.pend=false;s.late=0;s.playing=false;s.kickOn=true;
  s.kk={on:0,ph:0,pe:0,ae:0,ce:0,kp:0,ka:0,kc:0};s.pumpE=0;s.duck=1;
- s.ph1=0;s.ph2=0;s.nE=0;s.nPeak=0;s.nAtk=false;s.fe=0;s.nl=0;
+ s.ph1=0;s.ph2=0;s.nE=0;s.nPeak=0;s.nAtk=false;s.cE=0;s.cPeak=0;s.cAtk=false;s.fe=0;s.nl=0;
  s.hE=0;s.hDec=0;s.hG=0.5;
  s.pg={on:0,ph:0,f:0,e:0,a:0,gl:1,dec:1};s.pingStep=-1;
  s.sn={held:0,mode:0,burst:0,env:0,ph:0,lph:0,t:0};s.cl={on:0,t:0,amp:0,eb:0,et:0,bp:F(),lp:F()};s.clapOn=true;s.crL={c:0,h:0};s.crR={c:0,h:0};s.crS={c:0,h:0,n:1,g:0,m:false};
@@ -153,7 +153,7 @@ constructor(sr){
   kick:80,tail:35,kdrive:40,ksend:10,hats:35,pings:30,wow:55,dark:40,etime:1,motion:40,hiss:35,
   tempo:100,swing:20,root:5,master:70,voice:3,lfilter:55,shape:0,oct:1,
   spitch:50,sspeed:50,sburst:1,sgrit:100,slevel:60,ssend:100,grit:20,
-  clap:60,cplace:0,cfilter:65,ctail:40,csend:80};
+  density:100,clap:60,cplace:0,cfilter:65,ctail:40,csend:80};
  s.SH=[[0,3,7,10],[0,3,7,10,14],[0,5,10,15],[0,7,12]];
  s.MR=[1,2.756,5.404,8.933];s.MA=[1,.7,.5,.35];s.CH=[1,1.1892,1.4983,1.7818];
  s.t={};s.c={};s.set({});for(const k in s.t)s.c[k]=s.t[k];s.ed=s.ed_to;
@@ -210,7 +210,9 @@ set(o){
 kickStart(){const k=this.kk,sr=this.sr;k.on=1;k.ph=0;k.pe=1;k.ae=1;k.ce=1;
  k.kp=Math.exp(-1/(.035*sr));k.ka=Math.exp(-1/(this.kDecay*sr));k.kc=Math.exp(-1/(.0015*sr));this.pumpE=1;this.evK=1}
 fire(st){const s=this,sr=s.sr,a=s.PAT[s.p.pattern][st];
- if(a>0){s.nPeak=Math.max(a,s.nE);s.nAtk=true;s.fe=a;const V=s.p.voice,on=v=>V===v||s.held[v]||s.lg[v]>.001;
+ if(a>0){s.nPeak=Math.max(a,s.nE);s.nAtk=true;s.fe=a;
+  /* DENSITY: the chance the chord plays this hit (the layers play every one) */
+  if(s.r01()*100<s.p.density){s.cPeak=Math.max(a,s.cE);s.cAtk=true}const V=s.p.voice,on=v=>V===v||s.held[v]||s.lg[v]>.001;
   if(on(1)){const b=s.root*[4,6,8,6][Math.floor(s.r01()*4)];for(let j=0;j<4;j++)s.mg[j]=s.tanw(b*s.MR[j])}
   if(on(2)){const nb=1+(a>.5)+(a>.8&&s.r01()<.5);
    for(let m=0;m<nb;m++){const u=s.bub.find(x=>!x.on);if(!u)break;
@@ -234,7 +236,7 @@ gen(v,g,st,kq){const s=this,c=s.c;
   const km=1/(20+c.q*15);let m=0;for(let j=0;j<4;j++){s.svf(st.mr[j],st.nb,s.mg[j],km);m+=st.mr[j].bp*s.MA[j]}return m*s.G1}
  if(v===2)return s.bubV;
  /* GHOST CHORD: a minor seventh two octaves up, detuned saws through a resonant low-pass */
- s.svf(st.cf,s.chX,g,Math.max(kq,.08));return st.cf.lo*s.nE*s.G3}
+ s.svf(st.cf,s.chX,g,Math.max(kq,.08));return st.cf.lo*s.cE*s.G3}
 render(L,R,n){
  const s=this,sr=s.sr,c=s.c,t=s.t,EN=s.EN,M=EN-1,TAU=6.283185307,K1=1.12,k=s.kk;
  let gN=0,gL=0,gW=0,kw=1;
@@ -261,6 +263,8 @@ render(L,R,n){
   const sb=Math.tanh(1.4*(Math.sin(TAU*s.ph1)*.65+Math.sin(TAU*s.ph2)*.35+.25*Math.sin(2*TAU*s.ph1)))*c.sub*s.duck;
   /* the noise loop: gated noise through a resonant band-pass, each hit opening it a little */
   if(s.nAtk){s.nE+=(s.nPeak*1.1-s.nE)*s.kAtk;if(s.nE>=s.nPeak){s.nE=s.nPeak;s.nAtk=false}}else s.nE*=s.nDec;
+  /* the chord's own envelope: the same shape, but only on the hits DENSITY lets through */
+  if(s.cAtk){s.cE+=(s.cPeak*1.1-s.cE)*s.kAtk;if(s.cE>=s.cPeak){s.cE=s.cPeak;s.cAtk=false}}else s.cE*=s.nDec;
   s.fe*=s.feDec;
   /* the loop: the main voice through FILTER, plus any layers (faded in and out) through their own LAYER FILTER */
   const kq=1/c.q,V=s.p.voice,W=[0,0,0,0];let lp=0;
@@ -335,15 +339,15 @@ const MAIN=[
  ['echo','K3','ECHO','AMBI-DUB\'s curve. Past 85 it spirals.'],
  ['pressure','K4','PRESSURE','The sub drone, and how hard it pumps against the kick.']];
 const GROUPS=[
- ['Chord',[['shape','Shape',['MINOR 7','MINOR 9','FOURTHS','FIFTH']],['oct','Octave',['LOW','MID','HIGH']],['pattern','Pattern',['PRESSURE','BALLAST','BIOKINETIC','SPARSE']],['res','Resonance'],['len','Hit length'],['w_res','Res. wobble'],['w_len','Length wobble'],['noise','Level'],['nsend','Into echo']]],
+ ['Chord',[['shape','Shape',['MINOR 7','MINOR 9','FOURTHS','FIFTH']],['oct','Octave',['LOW','MID','HIGH']],['pattern','Pattern',['PRESSURE','BALLAST','BIOKINETIC','SPARSE']],['density','Density'],['w_density','Density wobble'],['res','Resonance'],['len','Hit length'],['w_res','Res. wobble'],['w_len','Length wobble'],['noise','Level'],['nsend','Into echo']]],
  ['Kick',[['kick','Level'],['tail','Tail'],['kdrive','Saturation'],['ksend','Into echo']]],
  ['Clap',[['cplace','Lands on',['3, every other bar','3, every bar','2 and 4','3 and a ghost','3, every fourth bar']],['clap','Level'],['cfilter','Muffle'],['ctail','Tail'],['csend','Into echo',null,0,150]]],
  ['Echo',[['etime','Time',['1/8','Dotted 1/8','1/4','Dotted 1/4']],['dark','Darkness'],['wow','Wow']]],
  ['Water and top',[['motion','Water drift'],['hats','Ticks'],['pings','Sonar pings'],['hiss','Tape bed'],['grit','Grit']]],
  ['Siren',[['sburst','Burst',['1/16','1/8','Dotted 1/8','1/4']],['spitch','Pitch'],['sspeed','Speed'],['sgrit','Grit',null,0,150],['slevel','Level'],['ssend','Into echo',null,0,150]]],
  ['Clock and key',[['tempo','Tempo',null,80,140],['wspeed','Wobble speed'],['swing','Swing'],['root','Root',['C','C#','D','D#','E','F','F#','G','G#','A','A#','B']],['master','Master']]]];
-const WK=['filter','water','echo','pressure','res','len','lfilter'];
-const DEF={...new Engine(48000).p,w_filter:25,w_water:0,w_echo:0,w_pressure:0,w_res:0,w_len:0,w_lfilter:0,wspeed:35},KEY='submerged-sketch-1';
+const WK=['filter','water','echo','pressure','res','len','lfilter','density'];
+const DEF={...new Engine(48000).p,w_filter:25,w_water:0,w_echo:0,w_pressure:0,w_res:0,w_len:0,w_lfilter:0,w_density:0,wspeed:35},KEY='submerged-sketch-1';
 let P={...DEF};const FIX=()=>{P.voice=3;P.fenv=40;P.sgrit=Math.min(150,P.sgrit)};try{const j=JSON.parse(localStorage.getItem(KEY)||'{}');for(const k in DEF)if(typeof j[k]==='number')P[k]=j[k]}catch(e){}
 FIX();let ctx=null,node=null,eng=null,an=null,playing=false,kickOn=true,clapOn=true,step=-1,stepAt=0,stepDur=60/P.tempo/4,pings=[],kickAt=-9,pk=0;
 const $=id=>document.getElementById(id);
