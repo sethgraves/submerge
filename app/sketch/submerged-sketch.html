@@ -55,10 +55,11 @@ input[type=range]{width:100%;height:44px;accent-color:var(--aqua);background:tra
  <div class="top">
   <div>
    <h1>Submerged: the core, in the browser</h1>
-   <p class="sub">Kick, sub drone, a ghost chord with noise, metal and bubbles to layer in, watery ticks, sonar pings, sirens and AMBI-DUB's tape echo, all under one slow low-pass. The four big knobs are the ones you'd ride on the FM-1. Tune by ear, then copy the settings out.</p>
+   <p class="sub">Kick, sub drone, a ghost chord with noise, metal and bubbles to layer in, watery ticks, a muffled clap, sonar pings, sirens and AMBI-DUB's tape echo, all under one slow low-pass. The four big knobs are the ones you'd ride on the FM-1. Tune by ear, then copy the settings out.</p>
    <div class="bar">
     <button id="play" aria-pressed="false">Play</button>
     <button class="tog" id="kickOn" aria-pressed="true">Kick</button>
+    <button class="tog" id="clapOn" aria-pressed="true">Clap</button>
     <button id="reset">Power-on sound</button>
    </div>
    <div class="main" id="main"></div>
@@ -136,7 +137,7 @@ constructor(sr){
  s.ph1=0;s.ph2=0;s.nE=0;s.nPeak=0;s.nAtk=false;s.fe=0;s.nl=0;
  s.hE=0;s.hDec=0;s.hG=0.5;
  s.pg={on:0,ph:0,f:0,e:0,a:0,gl:1,dec:1};s.pingStep=-1;
- s.sn={held:0,mode:0,burst:0,env:0,ph:0,lph:0,t:0};s.crL={c:0,h:0};s.crR={c:0,h:0};s.crS={c:0,h:0};
+ s.sn={held:0,mode:0,burst:0,env:0,ph:0,lph:0,t:0};s.cl={on:0,t:0,amp:0,eb:0,et:0,bp:F(),lp:F()};s.clapOn=true;s.crL={c:0,h:0};s.crR={c:0,h:0};s.crS={c:0,h:0};
  s.wowPh=0;s.fltPh=0;s.elEnv=0;s.elG=1;s.lfoW=0;s.lfoP=0;s.br=0;
  s.pkO=0;s.pkE=0;s.evK=0;s.evP=0;s.post=null;s.lastStep=-1;s.bad=0;
  /* the noise loop's patterns: an accent per 16th, 0 is a rest */
@@ -150,8 +151,9 @@ constructor(sr){
  s.G1=.085;s.G2=.18;s.G3=.4;s.held=[0,0,0,0];s.lg=[0,0,0,0];
  s.p={filter:45,water:40,echo:45,pressure:55,res:55,len:45,fenv:40,pattern:0,noise:70,nsend:60,
   kick:80,tail:35,kdrive:40,ksend:10,hats:35,pings:30,wow:55,dark:40,etime:1,motion:40,hiss:35,
-  tempo:124,swing:20,root:5,master:70,voice:3,lfilter:55,shape:0,oct:1,
-  spitch:50,sspeed:50,sburst:1,sgrit:50,slevel:60,ssend:100,grit:20};
+  tempo:100,swing:20,root:5,master:70,voice:3,lfilter:55,shape:0,oct:1,
+  spitch:50,sspeed:50,sburst:1,sgrit:100,slevel:60,ssend:100,grit:20,
+  clap:60,cplace:0,cfilter:65,ctail:40,csend:80};
  s.SH=[[0,3,7,10],[0,3,7,10,14],[0,5,10,15],[0,7,12]];
  s.MR=[1,2.756,5.404,8.933];s.MA=[1,.7,.5,.35];s.CH=[1,1.1892,1.4983,1.7818];
  s.t={};s.c={};s.set({});for(const k in s.t)s.c[k]=s.t[k];s.ed=s.ed_to;
@@ -165,6 +167,7 @@ ap(m,x,a){for(let i=0;i<4;i++){const y=a*x+m[2*i]-a*m[2*i+1];m[2*i]=x;m[2*i+1]=y
 set(o){
  const s=this,p=Object.assign(s.p,o),sr=s.sr,t=s.t;
  if('kickOn' in o)s.kickOn=!!o.kickOn;
+ if('clapOn' in o)s.clapOn=!!o.clapOn;
  if(o.hold)s.held[o.hold[0]]=o.hold[1]?1:0;
  /* a siren key: down starts a burst (and keeps it going while held), up lets the burst finish */
  if(o.siren){const sn=s.sn,[m,on]=o.siren;if(on){if(!sn.held||sn.mode!==m){sn.lph=0;sn.t=0}sn.mode=m;sn.held=1;sn.burst=[1,2,3,4][s.p.sburst]*s.stepLen}else if(m===sn.mode)sn.held=0}
@@ -190,7 +193,10 @@ set(o){
  s.gEhp=s.tanw(180);s.gH=s.tanw(3000);
  /* the siren: pitch off the root, speed, its own grit (drive toward a square, then crushed); GRIT crushes the top */
  s.snBase=s.root*Math.pow(2,3+p.spitch/100*2);s.snSpd=Math.pow(2,(p.sspeed-50)/25);s.snLv=p.slevel/100*.25;s.snSend=p.ssend/100;
- const sg=p.sgrit/100;s.snDrv=1+sg*9;s.snDn=Math.tanh(s.snDrv);s.snHold=1+sg*sg*7;s.snLev=Math.pow(2,13-sg*8);
+ const sg=p.sgrit/100;s.snDrv=1+sg*9;s.snDn=Math.tanh(s.snDrv);s.snHold=1+sg*sg*7;s.snLev=Math.max(2,Math.pow(2,13-sg*8));
+ /* the clap: noise bursts and a tail, band-passed, then muffled by a low-pass */
+ s.clLv=p.clap/100*.9;s.clSend=p.csend/100;s.clG=s.tanw(250*Math.pow(32,(100-p.cfilter)/100));s.clGb=s.tanw(1200);
+ s.clKb=Math.exp(-1/(.003*sr));s.clKt=Math.exp(-1/((.03+p.ctail/100*.3)*sr));
  const gr=p.grit/100;s.crHold=1+gr*gr*10;s.crLev=Math.pow(2,15-gr*10);s.kSa=1/(.003*sr);s.kSr=1/(.015*sr);
  if('playing' in o){s.playing=!!o.playing;if(s.playing){s.step=15;s.clk=s.stepLen;s.bar=-1}}
 }
@@ -206,6 +212,10 @@ fire(st){const s=this,sr=s.sr,a=s.PAT[s.p.pattern][st];
     u.f=Math.min(5000,Math.max(150,(V===2?s.c.cut:s.c.lcut)*Math.pow(2,(s.r01()-.5)*1.4)));
     u.dec=Math.exp(-1/(tau*sr));u.rk=Math.pow(2,oct/(tau*3*sr))}}}
  if(s.r01()<s.HP[st]){const acc=st%4===2;s.hE=acc?1:.35+.3*s.r01();s.hDec=Math.exp(-1/((acc?.045:.016)*sr));s.hG=s.tanw(5000+2800*s.r01())}
+ /* the clap: where it lands in the bar */
+ if(s.clapOn){const pl=s.p.cplace,b=s.bar;let a=0;
+  if(pl===0)a=(st===8&&(b&1))?1:0;else if(pl===1)a=st===8?1:0;else if(pl===2)a=(st===4||st===12)?1:0;else a=st===8?1:st===11?.4:0;
+  if(a>0){const c=s.cl;c.on=1;c.t=0;c.amp=a;c.eb=1;c.et=.7}}
  if(st===0)s.pingStep=s.r01()<s.pingRate?[2,6,7,10,11,14][Math.floor(s.r01()*6)]:-1;
  if(st===s.pingStep){const g=s.pg;g.on=1;g.ph=0;g.a=0;g.e=1;g.f=s.root*[12,16,24,32][Math.floor(s.r01()*4)];
   g.gl=Math.pow(.97,1/(.25*sr));g.dec=Math.exp(-1/(.18*sr));s.evP=1}}
@@ -272,8 +282,14 @@ render(L,R,n){
    f=m===0?b*Math.pow(2,(1-4*Math.abs(L-.5))*7/12):m===1?b*2*Math.pow(2,-L*3.5):m===2?b*(L<.5?1:1.335):b*.5*Math.pow(2,L*2);
    sn.ph+=f/sr;if(sn.ph>=1)sn.ph-=1;
    so=s.crush(s.crS,Math.tanh(s.snDrv*Math.sin(TAU*sn.ph))/s.snDn,s.snHold,s.snLev)*sn.env*s.snLv}
+  /* the clap: three quick bursts 10 ms apart, then a tail, through a band-pass and the muffling low-pass */
+  let co=0;const cl=s.cl;
+  if(cl.on){cl.t++;const ts=cl.t/sr;if(cl.t===Math.round(.0105*sr)||cl.t===Math.round(.021*sr))cl.eb=1;
+   const e=Math.max(cl.eb,ts>=.021?cl.et:0);cl.eb*=s.clKb;cl.et*=s.clKt;
+   s.svf(cl.bp,s.rnd(),s.clGb,.7);s.svf(cl.lp,cl.bp.bp,s.clG,1.2);co=cl.lp.lo*e*cl.amp*s.clLv*3.5;
+   if(ts>.03&&cl.et<1e-4)cl.on=0}
   /* the tape echo: AMBI-DUB's loop and curve, darker filters and more wow */
-  const ein=no*c.nsend+po*.85+ko*c.ksend+ho*.3+so*s.snSend;
+  const ein=no*c.nsend+po*.85+ko*c.ksend+ho*.3+so*s.snSend+co*s.clSend;
   s.ed+=(s.ed_to-s.ed)*s.edK;s.wowPh+=.35/sr;if(s.wowPh>=1)s.wowPh-=1;s.fltPh+=6.3/sr;if(s.fltPh>=1)s.fltPh-=1;
   const d=s.ed+c.wow*Math.sin(TAU*s.wowPh)+.00025*sr*Math.sin(TAU*s.fltPh);
   let p=s.ew-Math.min(Math.max(d,64),EN-4);if(p<0)p+=EN;
@@ -287,7 +303,7 @@ render(L,R,n){
   s.elEnv+=(eo*eo-s.elEnv)*s.k100;const lv=10*Math.log10(s.elEnv+1e-12),T=-17;
   const tg=lv>T?Math.pow(10,(T+(lv-T)/6-lv)/20):1;s.elG+=(tg-s.elG)*(tg<s.elG?s.k20:s.k300);eo*=s.elG;
   /* the top through the phaser, the bed, then everything under water */
-  const top=no+ho+po*.35+eo+so;
+  const top=no+ho+po*.35+eo+so+co;
   s.lfoP+=.11/sr;if(s.lfoP>=1)s.lfoP-=1;s.lfoW+=.05/sr;if(s.lfoW>=1)s.lfoW-=1;s.br+=.09/sr;if(s.br>=1)s.br-=1;
   s.pfL=s.ap(s.apL,top+.3*s.pfL,s.aL);s.pfR=s.ap(s.apR,top+.3*s.pfR,s.aR);
   /* GRIT: the top crushed (fewer bits, a lower rate); the kick and the sub stay deep */
@@ -314,14 +330,15 @@ const MAIN=[
 const GROUPS=[
  ['Chord',[['shape','Shape',['MINOR 7','MINOR 9','FOURTHS','FIFTH']],['oct','Octave',['LOW','MID','HIGH']],['pattern','Pattern',['PRESSURE','BALLAST','BIOKINETIC','SPARSE']],['res','Resonance'],['len','Hit length'],['w_res','Res. wobble'],['w_len','Length wobble'],['noise','Level'],['nsend','Into echo']]],
  ['Kick',[['kick','Level'],['tail','Tail'],['kdrive','Saturation'],['ksend','Into echo']]],
+ ['Clap',[['cplace','Lands on',['3, every other bar','3, every bar','2 and 4','3 and a ghost']],['clap','Level'],['cfilter','Muffle'],['ctail','Tail'],['csend','Into echo',null,0,150]]],
  ['Echo',[['etime','Time',['1/8','Dotted 1/8','1/4','Dotted 1/4']],['dark','Darkness'],['wow','Wow']]],
  ['Water and top',[['motion','Water drift'],['hats','Ticks'],['pings','Sonar pings'],['hiss','Tape bed'],['grit','Grit']]],
- ['Siren',[['sburst','Burst',['1/16','1/8','Dotted 1/8','1/4']],['spitch','Pitch'],['sspeed','Speed'],['sgrit','Grit'],['slevel','Level'],['ssend','Into echo',null,0,150]]],
+ ['Siren',[['sburst','Burst',['1/16','1/8','Dotted 1/8','1/4']],['spitch','Pitch'],['sspeed','Speed'],['sgrit','Grit',null,0,150],['slevel','Level'],['ssend','Into echo',null,0,150]]],
  ['Clock and key',[['tempo','Tempo',null,80,140],['wspeed','Wobble speed'],['swing','Swing'],['root','Root',['C','C#','D','D#','E','F','F#','G','G#','A','A#','B']],['master','Master']]]];
 const WK=['filter','water','echo','pressure','res','len','lfilter'];
 const DEF={...new Engine(48000).p,w_filter:25,w_water:0,w_echo:0,w_pressure:0,w_res:0,w_len:0,w_lfilter:0,wspeed:35},KEY='submerged-sketch-1';
 let P={...DEF};const FIX=()=>{P.voice=3;P.fenv=40};try{const j=JSON.parse(localStorage.getItem(KEY)||'{}');for(const k in DEF)if(typeof j[k]==='number')P[k]=j[k]}catch(e){}
-FIX();let ctx=null,node=null,eng=null,an=null,playing=false,kickOn=true,step=-1,stepAt=0,stepDur=60/P.tempo/4,pings=[],kickAt=-9,pk=0;
+FIX();let ctx=null,node=null,eng=null,an=null,playing=false,kickOn=true,clapOn=true,step=-1,stepAt=0,stepDur=60/P.tempo/4,pings=[],kickAt=-9,pk=0;
 const $=id=>document.getElementById(id);
 const send=o=>{if(node)node.port.postMessage(o);else if(eng)eng.set(o)};
 function show(){
@@ -372,11 +389,12 @@ async function start(){
   eng=new Engine(ctx.sampleRate);eng.post=onMsg;const sp=ctx.createScriptProcessor(2048,0,2);
   sp.onaudioprocess=ev=>{const b=ev.outputBuffer;eng.render(b.getChannelData(0),b.getChannelData(1),b.length)};sp.connect(an);node=null;
  }
- send({...P,kickOn});
+ send({...P,kickOn,clapOn});
 }
 $('play').onclick=async()=>{try{if(!ctx)await start();await ctx.resume()}catch(e){$('note').textContent='Audio could not start in this browser.';return}
  playing=!playing;send({playing});$('play').textContent=playing?'Stop':'Play';$('play').classList.toggle('on',playing);$('play').setAttribute('aria-pressed',playing)};
 $('kickOn').onclick=()=>{kickOn=!kickOn;send({kickOn});$('kickOn').setAttribute('aria-pressed',kickOn)};
+$('clapOn').onclick=()=>{clapOn=!clapOn;send({clapOn});$('clapOn').setAttribute('aria-pressed',clapOn)};
 $('reset').onclick=()=>{P={...DEF};FIX();send(P);bind();show()};
 $('copy').onclick=async()=>{$('json').select();try{await navigator.clipboard.writeText($('json').value);$('note').textContent='Copied.'}catch(e){$('note').textContent='Selected: copy it with your keyboard.'}};
 addEventListener('keydown',e=>{if(e.code==='Space'&&!/INPUT|SELECT|TEXTAREA|BUTTON/.test(e.target.tagName)){e.preventDefault();$('play').click()}});
