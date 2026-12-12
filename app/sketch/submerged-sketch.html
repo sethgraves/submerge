@@ -137,7 +137,7 @@ constructor(sr){
  s.ph1=0;s.ph2=0;s.nE=0;s.nPeak=0;s.nAtk=false;s.fe=0;s.nl=0;
  s.hE=0;s.hDec=0;s.hG=0.5;
  s.pg={on:0,ph:0,f:0,e:0,a:0,gl:1,dec:1};s.pingStep=-1;
- s.sn={held:0,mode:0,burst:0,env:0,ph:0,lph:0,t:0};s.cl={on:0,t:0,amp:0,eb:0,et:0,bp:F(),lp:F()};s.clapOn=true;s.crL={c:0,h:0};s.crR={c:0,h:0};s.crS={c:0,h:0};
+ s.sn={held:0,mode:0,burst:0,env:0,ph:0,lph:0,t:0};s.cl={on:0,t:0,amp:0,eb:0,et:0,bp:F(),lp:F()};s.clapOn=true;s.crL={c:0,h:0};s.crR={c:0,h:0};s.crS={c:0,h:0,n:1,g:0,m:false};
  s.wowPh=0;s.fltPh=0;s.elEnv=0;s.elG=1;s.lfoW=0;s.lfoP=0;s.br=0;
  s.pkO=0;s.pkE=0;s.evK=0;s.evP=0;s.post=null;s.lastStep=-1;s.bad=0;
  /* the noise loop's patterns: an accent per 16th, 0 is a rest */
@@ -162,6 +162,12 @@ rnd(){let x=this.seed;x^=x<<13;x^=x>>>17;x^=x<<5;this.seed=x;return x/2147483648
 r01(){return this.rnd()*.5+.5}
 tanw(f){return Math.tan(Math.PI*Math.min(Math.max(f,10),this.sr*.45)/this.sr)}
 svf(z,x,g,k){const a1=1/(1+g*(g+k)),a2=g*a1,a3=g*a2,v3=x-z.b,v1=a1*z.a+a2*v3,v2=z.b+a2*z.a+a3*v3;z.a=2*v1-z.a;z.b=2*v2-z.b;z.lo=v2;z.bp=v1}
+/* the siren's crush: past 100 its steps come at ragged lengths, and it breaks into pieces: chunks of 10 to 50 ms,
+   more of them silent the higher it goes (at 200 about 40 %) */
+sncrush(z,x){const s=this,b=s.snBreak;z.c+=1;if(z.c>=z.n){z.c-=z.n;
+ z.n=Math.max(1,s.snHold*(1+b*1.5*(s.r01()*2-1)));z.h=Math.round(x*s.snLev)/s.snLev}
+ if(--z.g<=0){z.g=(.01+.04*s.r01())*s.sr;z.m=b>0&&s.r01()<b*.4}
+ return z.m?0:z.h}
 crush(z,x,hold,lev){if(hold<=1.0001&&lev>16000)return x;z.c+=1;if(z.c>=hold){z.c-=hold;z.h=Math.round(x*lev)/lev}return z.h}
 ap(m,x,a){for(let i=0;i<4;i++){const y=a*x+m[2*i]-a*m[2*i+1];m[2*i]=x;m[2*i+1]=y;x=y}return x}
 set(o){
@@ -193,7 +199,8 @@ set(o){
  s.gEhp=s.tanw(180);s.gH=s.tanw(3000);
  /* the siren: pitch off the root, speed, its own grit (drive toward a square, then crushed); GRIT crushes the top */
  s.snBase=s.root*Math.pow(2,3+p.spitch/100*2);s.snSpd=Math.pow(2,(p.sspeed-50)/25);s.snLv=p.slevel/100*.25;s.snSend=p.ssend/100;
- const sg=p.sgrit/100;s.snDrv=1+sg*9;s.snDn=Math.tanh(s.snDrv);s.snHold=1+sg*sg*7;s.snLev=Math.max(2,Math.pow(2,13-sg*8));
+ const sg=p.sgrit/100;s.snDrv=1+sg*9;s.snDn=Math.tanh(s.snDrv);s.snHold=1+sg*sg*7;s.snLev=Math.max(1,Math.pow(2,13-sg*8));
+ s.snBreak=Math.max(0,sg-1);/* past 100 it breaks apart: the held steps jitter and some drop out */
  /* the clap: noise bursts and a tail, band-passed, then muffled by a low-pass */
  s.clLv=p.clap/100*.9;s.clSend=p.csend/100;s.clG=s.tanw(250*Math.pow(32,(100-p.cfilter)/100));s.clGb=s.tanw(1200);
  s.clKb=Math.exp(-1/(.003*sr));s.clKt=Math.exp(-1/((.03+p.ctail/100*.3)*sr));
@@ -214,7 +221,7 @@ fire(st){const s=this,sr=s.sr,a=s.PAT[s.p.pattern][st];
  if(s.r01()<s.HP[st]){const acc=st%4===2;s.hE=acc?1:.35+.3*s.r01();s.hDec=Math.exp(-1/((acc?.045:.016)*sr));s.hG=s.tanw(5000+2800*s.r01())}
  /* the clap: where it lands in the bar */
  if(s.clapOn){const pl=s.p.cplace,b=s.bar;let a=0;
-  if(pl===0)a=(st===8&&(b&1))?1:0;else if(pl===1)a=st===8?1:0;else if(pl===2)a=(st===4||st===12)?1:0;else a=st===8?1:st===11?.4:0;
+  if(pl===0)a=(st===8&&(b&1))?1:0;else if(pl===1)a=st===8?1:0;else if(pl===2)a=(st===4||st===12)?1:0;else if(pl===3)a=st===8?1:st===11?.4:0;else a=(st===8&&(b&3)===3)?1:0;
   if(a>0){const c=s.cl;c.on=1;c.t=0;c.amp=a;c.eb=1;c.et=.7}}
  if(st===0)s.pingStep=s.r01()<s.pingRate?[2,6,7,10,11,14][Math.floor(s.r01()*6)]:-1;
  if(st===s.pingStep){const g=s.pg;g.on=1;g.ph=0;g.a=0;g.e=1;g.f=s.root*[12,16,24,32][Math.floor(s.r01()*4)];
@@ -281,7 +288,7 @@ render(L,R,n){
    sn.lph+=rate/sr;if(sn.lph>=1)sn.lph-=1;const L=sn.lph;
    f=m===0?b*Math.pow(2,(1-4*Math.abs(L-.5))*7/12):m===1?b*2*Math.pow(2,-L*3.5):m===2?b*(L<.5?1:1.335):b*.5*Math.pow(2,L*2);
    sn.ph+=f/sr;if(sn.ph>=1)sn.ph-=1;
-   so=s.crush(s.crS,Math.tanh(s.snDrv*Math.sin(TAU*sn.ph))/s.snDn,s.snHold,s.snLev)*sn.env*s.snLv}
+   so=s.sncrush(s.crS,Math.tanh(s.snDrv*Math.sin(TAU*sn.ph))/s.snDn)*sn.env*s.snLv}
   /* the clap: three quick bursts 10 ms apart, then a tail, through a band-pass and the muffling low-pass */
   let co=0;const cl=s.cl;
   if(cl.on){cl.t++;const ts=cl.t/sr;if(cl.t===Math.round(.0105*sr)||cl.t===Math.round(.021*sr))cl.eb=1;
@@ -330,10 +337,10 @@ const MAIN=[
 const GROUPS=[
  ['Chord',[['shape','Shape',['MINOR 7','MINOR 9','FOURTHS','FIFTH']],['oct','Octave',['LOW','MID','HIGH']],['pattern','Pattern',['PRESSURE','BALLAST','BIOKINETIC','SPARSE']],['res','Resonance'],['len','Hit length'],['w_res','Res. wobble'],['w_len','Length wobble'],['noise','Level'],['nsend','Into echo']]],
  ['Kick',[['kick','Level'],['tail','Tail'],['kdrive','Saturation'],['ksend','Into echo']]],
- ['Clap',[['cplace','Lands on',['3, every other bar','3, every bar','2 and 4','3 and a ghost']],['clap','Level'],['cfilter','Muffle'],['ctail','Tail'],['csend','Into echo',null,0,150]]],
+ ['Clap',[['cplace','Lands on',['3, every other bar','3, every bar','2 and 4','3 and a ghost','3, every fourth bar']],['clap','Level'],['cfilter','Muffle'],['ctail','Tail'],['csend','Into echo',null,0,150]]],
  ['Echo',[['etime','Time',['1/8','Dotted 1/8','1/4','Dotted 1/4']],['dark','Darkness'],['wow','Wow']]],
  ['Water and top',[['motion','Water drift'],['hats','Ticks'],['pings','Sonar pings'],['hiss','Tape bed'],['grit','Grit']]],
- ['Siren',[['sburst','Burst',['1/16','1/8','Dotted 1/8','1/4']],['spitch','Pitch'],['sspeed','Speed'],['sgrit','Grit',null,0,150],['slevel','Level'],['ssend','Into echo',null,0,150]]],
+ ['Siren',[['sburst','Burst',['1/16','1/8','Dotted 1/8','1/4']],['spitch','Pitch'],['sspeed','Speed'],['sgrit','Grit',null,0,200],['slevel','Level'],['ssend','Into echo',null,0,150]]],
  ['Clock and key',[['tempo','Tempo',null,80,140],['wspeed','Wobble speed'],['swing','Swing'],['root','Root',['C','C#','D','D#','E','F','F#','G','G#','A','A#','B']],['master','Master']]]];
 const WK=['filter','water','echo','pressure','res','len','lfilter'];
 const DEF={...new Engine(48000).p,w_filter:25,w_water:0,w_echo:0,w_pressure:0,w_res:0,w_len:0,w_lfilter:0,wspeed:35},KEY='submerged-sketch-1';
