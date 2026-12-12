@@ -163,7 +163,7 @@ r01(){return this.rnd()*.5+.5}
 tanw(f){return Math.tan(Math.PI*Math.min(Math.max(f,10),this.sr*.45)/this.sr)}
 svf(z,x,g,k){const a1=1/(1+g*(g+k)),a2=g*a1,a3=g*a2,v3=x-z.b,v1=a1*z.a+a2*v3,v2=z.b+a2*z.a+a3*v3;z.a=2*v1-z.a;z.b=2*v2-z.b;z.lo=v2;z.bp=v1}
 /* the siren's crush: past 100 its steps come at ragged lengths, and it breaks into pieces: chunks of 10 to 50 ms,
-   more of them silent the higher it goes (at 200 about 40 %) */
+   more of them silent the higher it goes (at 150, its top, about a fifth) */
 sncrush(z,x){const s=this,b=s.snBreak;z.c+=1;if(z.c>=z.n){z.c-=z.n;
  z.n=Math.max(1,s.snHold*(1+b*1.5*(s.r01()*2-1)));z.h=Math.round(x*s.snLev)/s.snLev}
  if(--z.g<=0){z.g=(.01+.04*s.r01())*s.sr;z.m=b>0&&s.r01()<b*.4}
@@ -340,11 +340,11 @@ const GROUPS=[
  ['Clap',[['cplace','Lands on',['3, every other bar','3, every bar','2 and 4','3 and a ghost','3, every fourth bar']],['clap','Level'],['cfilter','Muffle'],['ctail','Tail'],['csend','Into echo',null,0,150]]],
  ['Echo',[['etime','Time',['1/8','Dotted 1/8','1/4','Dotted 1/4']],['dark','Darkness'],['wow','Wow']]],
  ['Water and top',[['motion','Water drift'],['hats','Ticks'],['pings','Sonar pings'],['hiss','Tape bed'],['grit','Grit']]],
- ['Siren',[['sburst','Burst',['1/16','1/8','Dotted 1/8','1/4']],['spitch','Pitch'],['sspeed','Speed'],['sgrit','Grit',null,0,200],['slevel','Level'],['ssend','Into echo',null,0,150]]],
+ ['Siren',[['sburst','Burst',['1/16','1/8','Dotted 1/8','1/4']],['spitch','Pitch'],['sspeed','Speed'],['sgrit','Grit',null,0,150],['slevel','Level'],['ssend','Into echo',null,0,150]]],
  ['Clock and key',[['tempo','Tempo',null,80,140],['wspeed','Wobble speed'],['swing','Swing'],['root','Root',['C','C#','D','D#','E','F','F#','G','G#','A','A#','B']],['master','Master']]]];
 const WK=['filter','water','echo','pressure','res','len','lfilter'];
 const DEF={...new Engine(48000).p,w_filter:25,w_water:0,w_echo:0,w_pressure:0,w_res:0,w_len:0,w_lfilter:0,wspeed:35},KEY='submerged-sketch-1';
-let P={...DEF};const FIX=()=>{P.voice=3;P.fenv=40};try{const j=JSON.parse(localStorage.getItem(KEY)||'{}');for(const k in DEF)if(typeof j[k]==='number')P[k]=j[k]}catch(e){}
+let P={...DEF};const FIX=()=>{P.voice=3;P.fenv=40;P.sgrit=Math.min(150,P.sgrit)};try{const j=JSON.parse(localStorage.getItem(KEY)||'{}');for(const k in DEF)if(typeof j[k]==='number')P[k]=j[k]}catch(e){}
 FIX();let ctx=null,node=null,eng=null,an=null,playing=false,kickOn=true,clapOn=true,step=-1,stepAt=0,stepDur=60/P.tempo/4,pings=[],kickAt=-9,pk=0;
 const $=id=>document.getElementById(id);
 const send=o=>{if(node)node.port.postMessage(o);else if(eng)eng.set(o)};
