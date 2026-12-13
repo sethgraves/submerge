@@ -40,8 +40,12 @@ typedef struct {
     uint8_t kick_on;
     uint8_t layer[3];                    /* NOISE, METAL, BUBBLES on (latched or held) */
     uint8_t sburst;                      /* a siren tap's length: 1/16, 1/8, dotted 1/8, 1/4 */
+    uint8_t cplace;                      /* where the clap lands: SB_CLAP_* */
+    float density;                       /* 0..100: the chance a hit plays the chord (the layers play every one) */
+    float clap, cfilter, ctail, csend;   /* the clap: level, muffle, tail (to 150), into the echo (to 150) */
 } sb_cfg_t;
 
+enum { SB_CLAP_OFF, SB_CLAP_EVERY_OTHER, SB_CLAP_EVERY, SB_CLAP_2_4, SB_CLAP_GHOST, SB_CLAP_FOURTH, SB_NCLAP };
 enum { SB_SHAPE_MIN7, SB_SHAPE_MIN9, SB_SHAPE_FOURTHS, SB_SHAPE_FIFTH, SB_NSHAPE };
 #define SB_NPAT 4
 #define SB_NETIME 4
@@ -66,7 +70,7 @@ extern volatile uint8_t sb_siren_on;     /* a siren sounding */
 
 /* for the screen and the tests */
 extern volatile uint8_t sb_step;         /* the 16th playing, 0..15 */
-extern volatile uint32_t sb_kicks, sb_pings, sb_hits;   /* kicks, pings and loop hits started */
+extern volatile uint32_t sb_kicks, sb_pings, sb_hits, sb_chords, sb_claps;   /* kicks, pings, loop hits, chord hits, claps */
 extern volatile uint8_t sb_ping_step;    /* where the last ping was */
 extern volatile float sb_layer_lvl[3];   /* the layers' fades, 0..1 */
 extern volatile float sb_peak;           /* the output's peak since last read */

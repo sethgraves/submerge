@@ -51,9 +51,9 @@ static double run(double secs, FILE *f, double *peak)
     }
     return blocks ? sqrt(acc / (blocks * 512.0)) : 0.0;
 }
-static const sb_cfg_t DEF = {45, 40, 45, 55, 55, 45, 55, 70, 60, 80, 35, 40, 10, 40, 55, 40, 35, 30, 35, 70, 20, 124,
-                             20, 60, 100, 50, 50, 75,
-                             5, 0, 1, 0, 1, 0, 1, {0, 0, 0}, 1};
+static const sb_cfg_t DEF = {45, 40, 45, 55, 55, 45, 55, 70, 60, 80, 35, 40, 10, 40, 55, 40, 35, 30, 35, 70, 20, 100,
+                             20, 60, 100, 100, 50, 75,
+                             5, 0, 1, 0, 1, 0, 1, {0, 0, 0}, 1, SB_CLAP_EVERY_OTHER, 100, 60, 65, 40, 80};
 static void fresh(void)                  /* the power-on settings, everything silent */
 {
     memcpy((void *)&sb_cfg, &DEF, sizeof DEF);

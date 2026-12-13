@@ -25,12 +25,13 @@ volatile sb_cfg_t sb_cfg = {
     80.0f, 35.0f, 40.0f, 10.0f,          /* kick, tail, kdrive, ksend */
     40.0f, 55.0f, 40.0f,                 /* dark, wow, motion */
     35.0f, 30.0f, 35.0f, 70.0f,          /* hats, pings, hiss, master */
-    20.0f, 124.0f,                       /* swing, tempo */
-    20.0f, 60.0f, 100.0f, 50.0f,         /* grit; the sirens' level, into the echo, grit */
+    20.0f, 100.0f,                       /* swing, tempo */
+    20.0f, 60.0f, 100.0f, 100.0f,        /* grit; the sirens' level, into the echo, grit */
     50.0f, 75.0f,                        /* their speed, pitch (the sketch's 50) */
-    5, SB_SHAPE_MIN7, 1, 0, 1, 0, 1, {0, 0, 0}, 1};
+    5, SB_SHAPE_MIN7, 1, 0, 1, 0, 1, {0, 0, 0}, 1, SB_CLAP_EVERY_OTHER,
+    100.0f, 60.0f, 65.0f, 40.0f, 80.0f}; /* density; the clap's level, muffle, tail, into the echo */
 volatile uint8_t sb_step, sb_ping_step, sb_siren_on;
-volatile uint32_t sb_kicks, sb_pings, sb_hits, sb_limited, sb_bad, sb_busy_us;
+volatile uint32_t sb_kicks, sb_pings, sb_hits, sb_chords, sb_claps, sb_limited, sb_bad, sb_busy_us;
 volatile float sb_peak, sb_echo_peak, sb_layer_lvl[3];
 static volatile uint8_t prof_reset;
 void sb_prof_reset(void) { prof_reset = 1; }
@@ -233,7 +234,8 @@ static struct {
     float root, beat, stepLen, swingS, pump, kDecay, kDrv, kDn, nDec, fenv, pingRate, ed_to, len, res;
     float chInc[10], chGain;
     int nc;
-    uint8_t pattern, kickOn, layer[3], sburst;
+    uint8_t pattern, kickOn, layer[3], sburst, cplace;
+    float density;
 } s;
 /* the kick */
 static struct {
@@ -245,6 +247,15 @@ static float pumpE, duck = 1.0f;
 static float ph1, ph2;                   /* the sub drone */
 static float nE, nPeak, fe, nl, nsrc, bubV;
 static uint8_t nAtk;
+static float cE, cPeak;                  /* the chord's own envelope: only the hits DENSITY lets through */
+static uint8_t cAtk;
+static int32_t bar = -1;                 /* bars since PLAY (the clap's every other and every fourth) */
+static struct {                          /* the clap */
+    uint32_t t, t1, t2, toff;
+    float amp, eb, et;
+    svf_t bp, lp;
+    uint8_t on;
+} cl;
 static float lg[3];                      /* the layers' fades */
 static svf_t cf, nf, mr[4], hf, ehp, elp, hsL, hsR, wL, wR;
 static float mg[4], chPh[10];
@@ -265,12 +276,14 @@ static float wowPh, fltPh, elEnv, elG = 1.0f, lfoW, lfoP, br;
 static float gL, kw = 1.0f, gW;
 /* the siren, and GRIT (the sketch's crushes) */
 static struct {
-    float env, ph, lph, burst;
-    uint8_t held, mode;
+    float env, ph, lph, burst, hn;
+    int32_t gn;
+    uint8_t held, mode, mute;
 } sn;
 static crush_t crL, crR, crS;
 static struct {
-    float base[SN_N], spd[SN_N], lv, send, drv, dn_inv, hold, lev, crHold, crLev, kSa, kSr;
+    float base[SN_N], spd[SN_N], lv, send, drv, dn_inv, hold, lev, brk, crHold, crLev, kSa, kSr;
+    float clLv, clSend, clG, clGb, clKb, clKt;   /* the clap */
 } sp;
 /* the clock */
 static float clk;
@@ -613,7 +626,7 @@ SB_RAM void sb_run(uint32_t m)
     int32_t *out = r_out;
     float kg = sg.kg, gM = sg.gM, gLy = sg.gLy, eg = sg.eg, dvg = sg.dvg, pk = r_pk, epk = r_epk;
     for (i = 0; i < m; i++) {
-        float W0, W1, W2, ko = 0.0f, sb, lp = 0.0f, no, ho = 0.0f, po = 0.0f, so = 0.0f, ein, y, eo, top, l, r, lo, bp, nb = 0.0f;
+        float W0, W1, W2, ko = 0.0f, sb, lp = 0.0f, no, ho = 0.0f, po = 0.0f, so = 0.0f, co = 0.0f, ein, y, eo, top, l, r, lo, bp, nb = 0.0f;
         /* the layers fade in (0.4 s) and out (0.8 s) */
         for (j = 0; j < 3; j++) {
             float g = lg[j], h = s.layer[j] ? 1.0f : 0.0f;
@@ -657,6 +670,15 @@ SB_RAM void sb_run(uint32_t m)
             }
         } else {
             nE *= s.nDec;
+        }
+        if (cAtk) {                      /* the chord's: the same shape */
+            cE += (cPeak * 1.1f - cE) * sg.kAtk;
+            if (cE >= cPeak) {
+                cE = cPeak;
+                cAtk = 0;
+            }
+        } else {
+            cE *= s.nDec;
         }
         /* the layers' sources */
         if (W0 > 1e-3f || W1 > 1e-3f) {
@@ -712,7 +734,7 @@ SB_RAM void sb_run(uint32_t m)
             if (W2 > 1e-3f)
                 lp += bubV * W2;
             svf(&cf, x, gM, sg.kq08, &lo, &bp);
-            lp += lo * nE * G3;
+            lp += lo * cE * G3;
         }
         gM += sg.dgM;
         gLy += sg.dgLy;
@@ -760,10 +782,38 @@ SB_RAM void sb_run(uint32_t m)
             sn.ph += f * (1.0f / SB_SR);
             sn.ph -= (float)(int32_t)sn.ph;
             x = f_tanh(sp.drv * sin2pi(sn.ph)) * sp.dn_inv;
-            so = crush(&crS, x, sp.hold, sp.lev) * sn.env * sp.lv;
+            /* the siren's crush; past 100 its steps come at ragged lengths and it breaks into pieces (chunks of
+             * 10 to 50 ms, more of them silent the higher it goes: at 150 about a fifth) */
+            crS.c += 1.0f;
+            if (crS.c >= sn.hn) {
+                float v = x * sp.lev;
+                crS.c -= sn.hn;
+                sn.hn = f_max(1.0f, sp.hold * (1.0f + sp.brk * 1.5f * (rndf() * 2.0f - 1.0f)));
+                crS.h = (float)(int32_t)(v + (v >= 0.0f ? 0.5f : -0.5f)) / sp.lev;
+            }
+            if (--sn.gn <= 0) {
+                sn.gn = (int32_t)((0.01f + 0.04f * rndf()) * SB_SR);
+                sn.mute = (uint8_t)(sp.brk > 0.0f && rndf() < sp.brk * 0.4f);
+            }
+            so = (sn.mute ? 0.0f : crS.h) * sn.env * sp.lv;
+        }
+        /* the clap: three quick bursts 10 ms apart, then a tail, through a band-pass and the muffling low-pass */
+        if (cl.on) {
+            float e;
+            cl.t++;
+            if (cl.t == cl.t1 || cl.t == cl.t2)
+                cl.eb = 1.0f;
+            e = f_max(cl.eb, cl.t >= cl.t2 ? cl.et : 0.0f);
+            cl.eb *= sp.clKb;
+            cl.et *= sp.clKt;
+            svf(&cl.bp, rnds(), sp.clGb, 0.7f, &lo, &bp);
+            svf(&cl.lp, bp, sp.clG, 1.2f, &lo, &bp);
+            co = lo * e * cl.amp * sp.clLv * 3.5f;
+            if (cl.t > cl.toff && cl.et < 1e-4f)
+                cl.on = 0;
         }
         /* the tape echo: AMBI-DUB's loop and curve, darker filters and more wow */
-        ein = (no * c[T_NSEND] + po * 0.85f + ko * c[T_KSEND] + ho * 0.3f + so * sp.send) * c[T_EIN];
+        ein = (no * c[T_NSEND] + po * 0.85f + ko * c[T_KSEND] + ho * 0.3f + so * sp.send + co * sp.clSend) * c[T_EIN];
         if (!f_ok(ein)) {
             ein = 0.0f;
             r_bad++;
@@ -808,7 +858,7 @@ SB_RAM void sb_run(uint32_t m)
         eo *= eg;
         eg += sg.deg;
         /* the top through the phaser, the bed, then everything under water */
-        top = no + ho + po * 0.35f + eo + so;
+        top = no + ho + po * 0.35f + eo + so + co;
         {
             float x = top + 0.3f * pfL, xr = top + 0.3f * pfR, hl, hr;
             for (j = 0; j < 4; j++) {
@@ -953,9 +1003,9 @@ static void prep(const sb_cfg_t *p)
     s.res = p->res;
     {                                    /* the sirens, and GRIT */
         int m;
-        float g = fm_clampf(p->sgrit, 0.0f, 100.0f) * 0.01f, gr = fm_clampf(p->grit, 0.0f, 100.0f) * 0.01f;
-        float b = s.root * fm_exp2f(1.0f + fm_clampf(p->spitch, 0.0f, 100.0f) * 0.04f),
-              v = fm_exp2f((fm_clampf(p->sspeed, 0.0f, 100.0f) - 50.0f) / 25.0f);
+        float g = fm_clampf(p->sgrit, 0.0f, 150.0f) * 0.01f, gr = fm_clampf(p->grit, 0.0f, 100.0f) * 0.01f;
+        float b = s.root * fm_exp2f(1.0f + fm_clampf(p->spitch, 0.0f, 125.0f) * 0.04f),
+              v = fm_exp2f((fm_clampf(p->sspeed, 0.0f, 125.0f) - 50.0f) / 25.0f);
         for (m = 0; m < SN_N; m++) {
             sp.base[m] = b;
             sp.spd[m] = v;
@@ -965,10 +1015,18 @@ static void prep(const sb_cfg_t *p)
         sp.drv = 1.0f + g * 9.0f;
         sp.dn_inv = 1.0f / fm_tanhf(sp.drv);
         sp.hold = 1.0f + g * g * 7.0f;
-        sp.lev = fm_exp2f(13.0f - g * 8.0f);
+        sp.lev = fm_maxf(1.0f, fm_exp2f(13.0f - g * 8.0f));
+        sp.brk = fm_maxf(0.0f, g - 1.0f);
         sp.crHold = 1.0f + gr * gr * 10.0f;
         sp.crLev = fm_exp2f(15.0f - gr * 10.0f);
         s.sburst = p->sburst < 4 ? p->sburst : 1;
+        /* the clap (the sketch's): muffle 0 bright (8 kHz), 100 dull (250 Hz); the tail from 30 ms */
+        sp.clLv = p->clap * 0.01f * 0.9f;
+        sp.clSend = p->csend * 0.01f;
+        sp.clG = tanw(250.0f * fm_powf(32.0f, (100.0f - fm_clampf(p->cfilter, 0.0f, 100.0f)) * 0.01f));
+        sp.clKt = kexp(0.03f + p->ctail * 0.01f * 0.3f);
+        s.cplace = p->cplace < SB_NCLAP ? p->cplace : 0;
+        s.density = p->density;
     }
     s.pattern = p->pattern < SB_NPAT ? p->pattern : 0;
     s.kickOn = p->kick_on;
@@ -1002,6 +1060,11 @@ static void fire(int st)                 /* the sketch's fire(): a 16th's hits *
         nAtk = 1;
         fe = a;
         sb_hits++;
+        if (rndf() * 100.0f < s.density) {   /* DENSITY: the chance the chord plays this hit */
+            cPeak = fm_maxf(a, cE);
+            cAtk = 1;
+            sb_chords++;
+        }
         if (layer_on(1)) {
             static const float B[4] = {4, 6, 8, 6};
             float b = s.root * B[(int)(rndf() * 4.0f) & 3];
@@ -1038,6 +1101,25 @@ static void fire(int st)                 /* the sketch's fire(): a 16th's hits *
         hDec = kexp(acc ? 0.045f : 0.016f);
         hG = tanw(5000.0f + 2800.0f * rndf());
     }
+    {                                    /* the clap: where it lands in the bar */
+        float ca = 0.0f;
+        switch (s.cplace) {
+        case SB_CLAP_EVERY_OTHER: ca = st == 8 && (bar & 1) ? 1.0f : 0.0f; break;
+        case SB_CLAP_EVERY: ca = st == 8 ? 1.0f : 0.0f; break;
+        case SB_CLAP_2_4: ca = st == 4 || st == 12 ? 1.0f : 0.0f; break;
+        case SB_CLAP_GHOST: ca = st == 8 ? 1.0f : st == 11 ? 0.4f : 0.0f; break;
+        case SB_CLAP_FOURTH: ca = st == 8 && (bar & 3) == 3 ? 1.0f : 0.0f; break;
+        default: break;
+        }
+        if (ca > 0.0f) {
+            cl.on = 1;
+            cl.t = 0;
+            cl.amp = ca;
+            cl.eb = 1.0f;
+            cl.et = 0.7f;
+            sb_claps++;
+        }
+    }
     if (st == 0) {
         static const int8_t PS_[6] = {2, 6, 7, 10, 11, 14};
         pingStep = rndf() < s.pingRate ? PS_[(int)(rndf() * 6.0f) % 6] : -1;
@@ -1060,6 +1142,8 @@ static void step_event(void)             /* a 16th: the clock's step, the kick o
 {
     clk -= s.stepLen;
     step = (uint8_t)((step + 1u) & 15u);
+    if (step == 0)
+        bar++;
     {
         float late = (step & 1u) ? s.swingS : 0.0f;
         pend = 1;
@@ -1195,6 +1279,17 @@ void sb_init(void)
     sg.k100 = 1.0f / (0.1f * SB_SR);
     sg.gk = 1.0f - fm_expf(-32.0f / (0.05f * SB_SR));   /* the sketch's glide: every 32 samples, 50 ms */
     sg.gkf = 1.0f - fm_expf(-32.0f / (0.005f * SB_SR));
+    sp.clGb = tanw(1200.0f);
+    sp.clKb = kexp(0.003f);
+    cl.t1 = (uint32_t)(0.0105f * SB_SR + 0.5f);
+    cl.t2 = (uint32_t)(0.021f * SB_SR + 0.5f);
+    cl.toff = (uint32_t)(0.03f * SB_SR);
+    cl.on = 0;
+    cE = 0.0f;
+    cAtk = 0;
+    sn.hn = 1.0f;
+    sn.gn = 0;
+    sn.mute = 0;
     sp.kSa = 1.0f / (0.003f * SB_SR);
     sp.kSr = 1.0f / (0.015f * SB_SR);
     sn.env = sn.burst = 0.0f;
@@ -1254,6 +1349,7 @@ void sb_render(int32_t *lr, uint32_t n, float gain)
     /* the pattern: from its first 16th when it starts (the sketch's PLAY); stopped, the echo rings on */
     if (p.run && !playing) {
         step = 15;
+        bar = -1;
         clk = s.stepLen;
         pend = 0;
     }

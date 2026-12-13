@@ -20,7 +20,8 @@ def js(secs, o):
 def port(secs, o):
     out = os.path.join(TMP, 'port.f32')
     if 'spitch' in o: o = dict(o, spitch=50 + o['spitch'] / 2)   # the port's pitch reaches lower: the sketch's 0 is 50
-    args = [f'{k}={v}' for k, v in o.items() if k != 'holds'] + [f'L{h}=1' for h in o.get('holds', [])]
+    if o.get('clapOn') is False: o = dict(o, clapoff=1)
+    args = [f'{k}={v}' for k, v in o.items() if k not in ('holds', 'clapOn')] + [f'L{h}=1' for h in o.get('holds', [])]
     subprocess.run([C_RENDER, out, str(secs)] + args, check=True, stderr=subprocess.DEVNULL)
     return np.fromfile(out, dtype='<f4').reshape(-1, 2)
 
@@ -54,3 +55,12 @@ for m, nm in enumerate(['WAIL', 'ZAP', 'ALARM', 'RISE']):
     report('siren ' + nm + ', held, crushed (sketch pitch 0, grit 100)', dict(QUIET, noise=0, kick=0, pressure=0, echo=0, siren=m,
            spitch=0, sgrit=100, sspeed=44), secs=6)
 report('siren WAIL, clean, into the echo, GRIT 60', dict(QUIET, noise=0, kick=0, pressure=0, siren=0, sgrit=0, grit=60), secs=8)
+report('chord density 35 (BALLAST)', dict(QUIET, echo=0, kick=0, pressure=0, density=35, pattern=1, clapOn=False), secs=30)
+for pl in range(5):
+    report(f'the clap, placement {pl}', dict(QUIET, noise=0, kick=0, pressure=0, echo=0, cplace=pl), secs=20)
+report('the clap muffled, long tail, into the echo', dict(QUIET, noise=0, kick=0, pressure=0, cfilter=90, ctail=100, csend=150), secs=20)
+report('your settings (12 Dec, evening)', dict(filter=72, water=59, echo=58, pressure=30, res=53, len=54, pattern=3, noise=46, nsend=80,
+       kick=37, tail=9, kdrive=23, ksend=100, hats=73, pings=13, wow=31, dark=100, etime=1, motion=30, hiss=42, tempo=94, swing=16,
+       root=11, master=41, lfilter=100, shape=1, oct=1, density=35, clap=60, cplace=4, cfilter=56, ctail=100, csend=127), secs=30)
+for g in (100, 150):
+    report(f'siren WAIL held, grit {g}', dict(QUIET, noise=0, kick=0, pressure=0, echo=0, siren=0, sgrit=g, clapOn=False), secs=6)
