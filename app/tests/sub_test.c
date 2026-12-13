@@ -80,7 +80,7 @@ int main(int argc, char **argv)
     printf(" peak %.3f, kicks %u, hits %u, limited %u, bad %u, echo peak %.3f\n", pk, sb_kicks, sb_hits, sb_limited,
            sb_bad, sb_echo_peak);
     wav_close(f);
-    if (sb_bad || sb_kicks < 80 || sb_hits < 60) fails++;
+    if (sb_bad || sb_kicks < (uint32_t)(40.0 * DEF.tempo / 60.0 * 0.98) || sb_hits < 60) fails++;
 
     /* 2. the echo's curve: a bar of pings and kicks into it, the pattern stopped: how long the tail rings */
     {
@@ -91,7 +91,7 @@ int main(int argc, char **argv)
             sb_cfg.hiss = 0; sb_cfg.hats = 0; sb_cfg.noise = 0; sb_cfg.pressure = 0; sb_cfg.ksend = 100;
             sb_cfg.echo = D[i];
             sb_cfg.run = 1;
-            run(60.0 / 124 * 4, 0, 0);
+            run(60.0 / DEF.tempo * 4, 0, 0);
             sb_cfg.run = 0;
             run(0.5, 0, 0);
             r1 = run(1, 0, 0);
@@ -385,8 +385,8 @@ int main(int argc, char **argv)
             }
             /* (the burst, then its 15 ms fade to 1 %: 0.069 s) */
             printf("siren %d: a tap sounded %.3f s (BURST 1/8 and its fade: %.3f)\n", m, (n + 64) / 44100.0,
-                   2 * 15.0 / 124 + 0.069);
-            if (fabs((n + 64) / 44100.0 - (2 * 15.0 / 124 + 0.069)) > 0.01) fails++;
+                   2 * 15.0 / DEF.tempo + 0.069);
+            if (fabs((n + 64) / 44100.0 - (2 * 15.0 / DEF.tempo + 0.069)) > 0.01) fails++;
         }
         sb_siren(SN_RISE, 1);
         run(3, 0, 0);
@@ -413,6 +413,36 @@ int main(int argc, char **argv)
         wav_close(f);
         printf("sirens at their nastiest: peak %.3f, bad %u\n", pk, sb_bad);
         if (sb_bad || pk > 0.9) fails++;
+    }
+    /* 12. the clap: how many land in 8 bars for each placement; DENSITY: the chord plays none, about half, all */
+    {
+        static const uint32_t WANT[SB_NCLAP] = {0, 4, 8, 16, 16, 2};   /* (the ghost: two a bar) */
+        int pl;
+        double bars8 = 8 * 4 * 60.0 / DEF.tempo;
+        for (pl = 0; pl < SB_NCLAP; pl++) {
+            uint32_t c0;
+            fresh();
+            sb_cfg.cplace = (uint8_t)pl;
+            sb_cfg.run = 1;
+            c0 = sb_claps;
+            run(bars8 - 0.05, 0, 0);
+            printf("clap placement %d: %u in 8 bars (want %u)\n", pl, sb_claps - c0, WANT[pl]);
+            if (sb_claps - c0 != WANT[pl]) fails++;
+        }
+        for (pl = 0; pl <= 100; pl += 50) {
+            uint32_t h0, c0;
+            fresh();
+            sb_cfg.pattern = 1;
+            sb_cfg.density = (float)pl;
+            sb_cfg.run = 1;
+            h0 = sb_hits;
+            c0 = sb_chords;
+            run(20, 0, 0);
+            printf("density %d: the chord on %u of %u hits\n", pl, sb_chords - c0, sb_hits - h0);
+            if (pl == 0 && sb_chords != c0) fails++;
+            if (pl == 100 && sb_chords - c0 != sb_hits - h0) fails++;
+            if (pl == 50 && (sb_chords - c0 < (sb_hits - h0) * 35 / 100 || sb_chords - c0 > (sb_hits - h0) * 65 / 100)) fails++;
+        }
     }
     printf(fails ? "FAILED %d\n" : "ok\n", fails);
     return fails != 0;
