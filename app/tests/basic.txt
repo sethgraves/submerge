@@ -4,7 +4,10 @@ wait 600
 expect key 5
 expect run 1
 expect echo 45
-expect tempo 124
+expect tempo 100
+expect density 100
+expect clap 1
+expect cplace 0
 expect kick 1
 expect wob_filter 25
 shot boot.png
@@ -24,10 +27,10 @@ wait 3000
 expect bad 0
 turn K1 5
 turn K2 -5
-turn K4 5
+turn K4 -5
 expect filter 55
 expect water 30
-expect pressure 65
+expect density 90
 # the layers, while held: F3 (key 0) NOISE; a tap is a moment of it and nothing stays on
 key 0 down
 wait 600
@@ -58,57 +61,97 @@ wait 100
 expect lfilter 45
 expect filter 55
 expect bubbles_on 0
-# the page buttons latch: ENV the LOOP page (resonance), tapped again the main knobs
-tap ENV
+# the page buttons, held: ENV the LOOP page (resonance, the sub drone on K4); let go, the main knobs
+press ENV
 expect page 0
 turn K1 -5
-expect res 45
-expect filter 55
-tap ENV
+turn K4 5
+release ENV
 expect page -1
+expect res 45
+expect pressure_sub 65
+expect filter 55
 turn K1 1
 expect filter 57
 turn K1 -1
-# SEL the KICK page: its level; straight to FX, the ECHO page: its time and darkness (to 150)
-tap SEL
-expect page 1
+# SEL the KICK page: its level; FX the ECHO page: its time and darkness (to 150)
+press SEL
+expect page 2
 turn K1 -10
+release SEL
 expect kick_level 60
-tap FX
-expect page 3
+press FX
+expect page 4
 turn K1 2
 turn K2 60
 shot page.png
+release FX
 expect etime 3
 expect dark 150
-# EDIT the MIX page: the loop into the echo, to 150
-tap EDIT
-expect page 2
+# EDIT the MIX page: the loop into the echo (to 150), the clap's level
+press EDIT
+expect page 1
 turn K2 60
+turn K4 10
+release EDIT
 expect nsend 150
+expect clap_level 80
 wait 4000
 expect bad 0
-# GLO the CLOCK page: swing; SELECT the tempo, down to its floor (wherever the knobs are)
-tap GLO
-expect page 4
+# HOME the CLAP page: where it lands (every 3), muffle, tail (to 150), into the echo; HOME tapped: the meter
+press HOME
+expect page 3
+turn K1 1
 turn K2 5
-tap GLO
+turn K3 60
+turn K4 10
+shot clap.png
+release HOME
 expect page -1
+expect cplace 1
+expect cfilter 75
+expect ctail 150
+expect csend 100
+tap HOME
+expect page -1
+wait 3000
+expect claps >0
+# F#4 (key 13) the clap on its own off; D#4 (key 10) a clap by hand still plays
+key 13 down
+key 13 up
+wait 100
+expect clap 0
+wait 3000
+key 10 down
+key 10 up
+wait 100
+expect claps >0
+key 13 down
+key 13 up
+expect clap 1
+# GLO the GLOBAL page: swing; SELECT the tempo, down to its floor (wherever the knobs are)
+press GLO
+expect page 6
+turn K1 5
+release GLO
+expect swing 30
 turn SELECT -60
 expect tempo 80
 wait 4000
 expect bad 0
-# LFO held: FILTER's wobble depth, not its value; resonance's with the LOOP page up
+# LFO held: FILTER's wobble depth, not its value; DENSITY's; resonance's with ENV held
 press LFO
 turn K1 10
+turn K4 10
 release LFO
 expect wob_filter 45
+expect wob_density 20
 expect filter 55
-tap ENV
+press ENV
 press LFO
 turn K1 10
 release LFO
-tap ENV
+release ENV
 expect wob_res 20
 expect page -1
 # the chord's shape, OCT+ and OCT- its octave (to its ends), the pattern, the root, the kick, PLAY
@@ -193,19 +236,19 @@ wait 100
 expect siren_knobs -1
 expect sspeed 56
 expect spitch 55
-expect sgrit 70
+expect sgrit 120
 expect ssend 140
 expect filter 55
 wait 3000
-# REC the SIREN page: its burst, level, into the echo (to 200), GRIT
-tap REC
+# REC the TOP page: the sirens' burst, their level, sonar pings, GRIT
+press REC
 expect page 5
 turn K1 1
 turn K3 40
 turn K4 20
-tap REC
+release REC
 expect sburst 2
-expect ssend 200
+expect pings 100
 expect grit 60
 key 5 down
 key 6 down
@@ -224,5 +267,7 @@ expect shape 1
 expect oct 2
 expect nsend 150
 expect wob_res 20
-expect ssend 200
+expect ssend 140
 expect spitch 55
+expect ctail 150
+expect wob_density 20

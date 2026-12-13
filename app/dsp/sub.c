@@ -178,7 +178,7 @@ static int32_t ceil_i(float x)
 }
 
 /* ---------------------------------------------------------- the queue --- */
-enum { EV_FX = 1, EV_SIREN };
+enum { EV_FX = 1, EV_SIREN, EV_CLAP };
 typedef struct { uint8_t type, arg; } ev_t;
 #define NQ 16u
 static ev_t q[NQ];
@@ -198,6 +198,15 @@ void sb_siren(int mode, int on)
         return;
     q[q_w % NQ].type = EV_SIREN;
     q[q_w % NQ].arg = (uint8_t)(mode | (on ? 0x80 : 0));
+    q_w++;
+}
+
+void sb_clap_hit(void)
+{
+    if (q_w - q_r >= NQ)
+        return;
+    q[q_w % NQ].type = EV_CLAP;
+    q[q_w % NQ].arg = 0;
     q_w++;
 }
 
@@ -1331,6 +1340,13 @@ void sb_render(int32_t *lr, uint32_t n, float gain)
                 qloop_pick(s.stepLen);
             if (fx == FX_SLICER && gfx[fx])
                 sl_idx = (sl_idx + 1) % 6;
+        } else if (e->type == EV_CLAP) {
+            cl.on = 1;
+            cl.t = 0;
+            cl.amp = 1.0f;
+            cl.eb = 1.0f;
+            cl.et = 0.7f;
+            sb_claps++;
         } else if (e->type == EV_SIREN) {
             int m = e->arg & 0x7F;
             if (e->arg & 0x80) {

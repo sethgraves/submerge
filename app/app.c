@@ -3,23 +3,25 @@
 /* SUBMERGED for the FM-1: the app. The browser sketch (Submerged sketch) is the reference for the sound; the panel
  * is AMBI-DUB's way of playing (sethgraves/fm1-fog): ride a few knobs like a dub engineer, nothing rides them for you.
  *
- *   K1 FILTER  K2 WATER  K3 ECHO  K4 PRESSURE           the main knobs
- *   The page buttons: tap one and K1..K4 play its page (the button lit); tap it again for the main knobs
- *     ENV   LOOP   resonance, hit length, layer filter, tape bed (hiss)
- *     FX    ECHO   time (1/8, dotted 1/8, 1/4, dotted 1/4), darkness, wow, the water's drift
- *     SEL   KICK   level, tail, saturation, into the echo
- *     EDIT  MIX    the loop's level, the loop into the echo, ticks, sonar pings
- *     REC   SIREN  a tap's burst length, the sirens' level, into the echo, GRIT (the top crushed)
- *     GLO   CLOCK  tempo, swing, wobble speed, output (the soft clip's drive)
- *   LFO held + a knob: that knob's wobble depth instead of its value (FILTER, WATER, ECHO, PRESSURE, resonance, hit
- *     length and layer filter wobble; 0: still)
+ *   K1 FILTER  K2 WATER  K3 ECHO  K4 DENSITY             the main knobs
+ *   The page buttons, held: K1..K4 play that page while the button is held (let go: the main knobs)
+ *     ENV   LOOP    resonance, hit length, layer filter, the sub drone (PRESSURE)
+ *     EDIT  MIX     the loop's level, the loop into the echo, ticks, the clap's level
+ *     SEL   KICK    level, tail, saturation, into the echo
+ *     HOME  CLAP    where it lands, muffle, tail, into the echo (HOME tapped with no knob turned: the meter)
+ *     FX    ECHO    time (1/8, dotted 1/8, 1/4, dotted 1/4), darkness, wow, the water's drift
+ *     REC   TOP     a siren tap's burst length, the sirens' level, sonar pings, GRIT (the top crushed)
+ *     GLO   ALL     swing, wobble speed, the tape bed (hiss), output (the soft clip's drive)
+ *   LFO held + a knob: that knob's wobble depth instead of its value (FILTER, WATER, ECHO, DENSITY, the sub drone,
+ *     resonance, hit length and layer filter wobble; 0: still)
  *   F3 NOISE  G3 METAL  A3 BUBBLES: the layers, while held; a layer key held + K1: the layer filter
  *   F#3 WAIL  G#3 ZAP  A#3 ALARM  B3 RISE: the sirens, a burst on a tap, on while held. A siren key held: K1 the
  *     sirens' speed, K2 their pitch, K3 their grit, K4 into the echo
+ *   D#4 a clap, played by hand  F#4 the clap on its own (where CLAP says) on / off (lit while on)
  *   Middle C and up: AMBI-DUB's glitch keys, held: C Stutter, D Slow stutter, E Reverse, F Lossy, G Dropout, A Echo
  *     throw, B Filter dive, C# Slicer (every octave)
  *   SELECT the tempo  PRESET the chord's shape  OCT- / OCT+ its octave  SEQ the pattern  ALGORITHM the root
- *   ARP the kick on / off  PLAY the pattern on / off (the echo rings on)  SAVE the power-on sound  HOME a meter
+ *   ARP the kick on / off  PLAY the pattern on / off (the echo rings on)  SAVE the power-on sound
  *
  * The keys: their analog readings at the stock depth, and a key back down within 50 ms of letting go is the same
  * press (a bounce): JAZZBIENT's, found with KEYTEST on the FM-1.
@@ -29,53 +31,63 @@
 
 /* ------------------------------------------------------------ the knobs --- */
 enum {
-    P_FILTER, P_WATER, P_ECHO, P_PRESSURE, P_RES, P_LEN, P_LFILTER,   /* the ones that wobble */
+    P_FILTER, P_WATER, P_ECHO, P_DENSITY, P_PRESSURE, P_RES, P_LEN, P_LFILTER,   /* the ones that wobble */
     P_HISS, P_KICK, P_TAIL, P_KDRIVE, P_KSEND, P_NOISE, P_NSEND, P_HATS, P_PINGS,
     P_ETIME, P_DARK, P_WOW, P_MOTION, P_TEMPO, P_SWING, P_WSPEED, P_MASTER,
-    P_SBURST, P_SLEVEL, P_SSEND, P_GRIT, P_SGRIT, P_SSPEED, P_SPITCH, NP
+    P_SBURST, P_SLEVEL, P_SSEND, P_GRIT, P_SGRIT, P_SSPEED, P_SPITCH,
+    P_CPLACE, P_CLAP, P_CFILTER, P_CTAIL, P_CSEND, NP
 };
-#define NWOB 7
+#define NWOB 8
 static int wob_ok(int p) { return p < NWOB; }
 /* short names (the knob row) and long ones (the messages) */
-static const char *const P_NAME[NP] = {"FILTER", "WATER", "ECHO", "PRESSURE", "RES", "LENGTH", "LAYER", "HISS",
-                                       "LEVEL", "TAIL", "DRIVE", "SEND", "LOOP", "SEND", "TICKS", "PINGS",
+static const char *const P_NAME[NP] = {"FILTER", "WATER", "ECHO", "DENSITY", "SUB", "RES", "LENGTH", "LAYER",
+                                       "BED", "LEVEL", "TAIL", "DRIVE", "SEND", "LOOP", "SEND", "TICKS", "PINGS",
                                        "TIME", "DARK", "WOW", "DRIFT", "TEMPO", "SWING", "WOBBLE", "OUTPUT",
-                                       "BURST", "LEVEL", "SEND", "GRIT", "GRIT", "SPEED", "PITCH"};
-static const char *const P_LONG[NP] = {"FILTER", "WATER", "ECHO", "PRESSURE", "RESONANCE", "HIT LENGTH",
+                                       "BURST", "SIREN", "SEND", "GRIT", "GRIT", "SPEED", "PITCH",
+                                       "LANDS", "CLAP", "MUFFLE", "TAIL", "SEND"};
+static const char *const P_LONG[NP] = {"FILTER", "WATER", "ECHO", "DENSITY", "SUB DRONE", "RESONANCE", "HIT LENGTH",
                                        "LAYER FILTER", "TAPE BED", "KICK LEVEL", "KICK TAIL", "KICK SATURATION",
                                        "KICK INTO ECHO", "LOOP LEVEL", "LOOP INTO ECHO", "TICKS", "SONAR PINGS",
                                        "ECHO TIME", "ECHO DARKNESS", "ECHO WOW", "WATER DRIFT", "TEMPO", "SWING",
-                                       "WOBBLE SPEED", "OUTPUT", "SIREN BURST", "SIREN LEVEL",
-                                       "SIREN INTO ECHO", "GRIT", "SIREN GRIT", "SIREN SPEED", "SIREN PITCH"};
-/* the sketch's 0..100, but: tempo 80..140, the echo time and the burst their four steps; more room where Seth's
- * settings hit the sketch's top, on the same scale: hit length, the loop into the echo and the echo's darkness to
- * 150, the sirens into the echo to 200. Siren pitch reaches two octaves lower: the sketch's 0 is 50 here */
-static const uint8_t P_MIN[NP] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 80, 0, 1, 0,
-                                  0, 0, 0, 0, 0, 0, 0};
-static const uint8_t P_MAX[NP] = {100, 100, 100, 100, 100, 150, 100, 100, 100, 100, 100, 100, 100, 150, 100, 100,
-                                  3, 150, 100, 100, 140, 100, 100, 100, 3, 100, 200, 100, 100, 100, 100};
-static const uint8_t P_STEP[NP] = {2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 1, 2, 2, 2, 1, 2, 2, 2,
-                                   1, 2, 2, 2, 2, 2, 2};
-static const uint8_t MAIN[4] = {P_FILTER, P_WATER, P_ECHO, P_PRESSURE};
-#define NPAGE 6
-static const char *const PAGE_NAME[NPAGE] = {"LOOP", "KICK", "MIX", "ECHO", "CLOCK", "SIREN"};
-static const uint8_t PAGE[NPAGE][4] = {{P_RES, P_LEN, P_LFILTER, P_HISS},
+                                       "WOBBLE SPEED", "OUTPUT", "SIREN BURST", "SIREN LEVEL", "SIREN INTO ECHO",
+                                       "GRIT", "SIREN GRIT", "SIREN SPEED", "SIREN PITCH", "CLAP LANDS ON",
+                                       "CLAP LEVEL", "CLAP MUFFLE", "CLAP TAIL", "CLAP INTO ECHO"};
+/* the sketch's 0..100, but: tempo 80..140; the echo time, the burst and where the clap lands their steps; more
+ * room where Seth's settings hit the sketch's top, on the same scale: hit length, the loop and the kick into the
+ * echo, the echo's darkness, the clap's tail and into the echo to 150, the layer filter to 125, the sirens into
+ * the echo to 200, their grit to 150, their speed and pitch to 125 (siren pitch: the sketch's 0 is 50 here) */
+static const uint8_t P_MIN[NP] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 80, 0, 1, 0,
+                                  0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
+static const uint8_t P_MAX[NP] = {100, 100, 100, 100, 100, 100, 150, 125, 100, 100, 100, 100, 150, 100, 150, 100,
+                                  100, 3, 150, 100, 100, 140, 100, 100, 100, 3, 100, 200, 100, 150, 125, 125,
+                                  SB_NCLAP - 2, 100, 100, 150, 150};
+static const uint8_t P_STEP[NP] = {2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 1, 2, 2, 2, 1, 2, 2, 2,
+                                   1, 2, 2, 2, 2, 2, 2, 1, 2, 2, 2, 2};
+static const uint8_t MAIN[4] = {P_FILTER, P_WATER, P_ECHO, P_DENSITY};
+#define NPAGE 7
+enum { PG_LOOP, PG_MIX, PG_KICK, PG_CLAP, PG_ECHO, PG_TOP, PG_GLOBAL };
+static const char *const PAGE_NAME[NPAGE] = {"LOOP", "MIX", "KICK", "CLAP", "ECHO", "TOP", "ALL"};
+static const uint8_t PAGE[NPAGE][4] = {{P_RES, P_LEN, P_LFILTER, P_PRESSURE},
+                                       {P_NOISE, P_NSEND, P_HATS, P_CLAP},
                                        {P_KICK, P_TAIL, P_KDRIVE, P_KSEND},
-                                       {P_NOISE, P_NSEND, P_HATS, P_PINGS},
+                                       {P_CPLACE, P_CFILTER, P_CTAIL, P_CSEND},
                                        {P_ETIME, P_DARK, P_WOW, P_MOTION},
-                                       {P_TEMPO, P_SWING, P_WSPEED, P_MASTER},
-                                       {P_SBURST, P_SLEVEL, P_SSEND, P_GRIT}};
-static const uint8_t PAGE_BTN[NPAGE] = {B_ENV, B_SEL, B_EDIT, B_FX, B_GLO, B_REC};   /* the button for each page */
+                                       {P_SBURST, P_SLEVEL, P_PINGS, P_GRIT},
+                                       {P_SWING, P_WSPEED, P_HISS, P_MASTER}};
+static const uint8_t PAGE_BTN[NPAGE] = {B_ENV, B_EDIT, B_SEL, B_HOME, B_FX, B_REC, B_GLO};   /* each page's button */
 static const uint8_t SIREN_KNOBS[4] = {P_SSPEED, P_SPITCH, P_SGRIT, P_SSEND};   /* a siren key held */
 static const char *const SN_NAME[SN_N] = {"WAIL", "ZAP", "ALARM", "RISE"};
 static const char *const ET_NAME[SB_NETIME] = {"1/8", "DOTTED 1/8", "1/4", "DOTTED 1/4"};
 static const char *const ET_SHORT[SB_NETIME] = {"1/8", "1/8.", "1/4", "1/4."};
 static const char *const BURST_NAME[4] = {"1/16", "1/8", "DOTTED 1/8", "1/4"};
+static const char *const CP_NAME[SB_NCLAP - 1] = {"EVERY OTHER 3", "EVERY 3", "2 AND 4", "3 AND A GHOST",
+                                                  "EVERY FOURTH 3"};
+static const char *const CP_SHORT[SB_NCLAP - 1] = {"OTHER", "EVERY", "2+4", "GHOST", "FOURTH"};
 static const char *const OCT_NAME[3] = {"LOW", "MID", "HIGH"};
 static const char *const L_NAME[3] = {"NOISE", "METAL", "BUBBLES"};
 
 /* -------------------------------------------------------------- settings --- */
-#define SET_MAGIC 0x53554233u            /* "SUB3" */
+#define SET_MAGIC 0x53554234u            /* "SUB4" */
 typedef struct {
     uint32_t magic;
     uint8_t key;                         /* the root, 0..11, C..B */
@@ -83,7 +95,8 @@ typedef struct {
     uint8_t v[NP];
     uint8_t wob[NP];                     /* 0..100 (the ones wob_ok says) */
     uint8_t shape, oct, pattern, kick;
-    uint8_t rsv[4];
+    uint8_t clap;                        /* the clap on its own (where CLAP says it lands) */
+    uint8_t rsv[3];
 } settings_t;
 static settings_t set;
 static uint8_t set_dirty;
@@ -92,8 +105,9 @@ static float live[NP];                   /* the values with their wobble, as the
 static void settings_defaults(void)
 {
     /* the sketch's power-on sound */
-    static const uint8_t D[NP] = {45, 40, 45, 55, 55, 45, 55, 35, 80, 35, 40, 10, 70, 60, 35, 30,
-                                  1, 40, 55, 40, 124, 20, 35, 70, 1, 60, 100, 20, 50, 50, 75};
+    static const uint8_t D[NP] = {45, 40, 45, 100, 55, 55, 45, 55, 35, 80, 35, 40, 10, 70, 60, 35, 30,
+                                  1, 40, 55, 40, 100, 20, 35, 70, 1, 60, 100, 20, 100, 50, 75,
+                                  0, 60, 65, 40, 80};
     int i;
     set.magic = SET_MAGIC;
     set.key = 5;                         /* F */
@@ -107,13 +121,14 @@ static void settings_defaults(void)
     set.oct = 1;
     set.pattern = 0;
     set.kick = 1;
+    set.clap = 1;
 }
 
 static int settings_ok(void)
 {
     int i;
     if (set.magic != SET_MAGIC || set.key > 11 || set.run > 1 || set.shape >= SB_NSHAPE || set.oct > 2
-        || set.pattern >= SB_NPAT || set.kick > 1)
+        || set.pattern >= SB_NPAT || set.kick > 1 || set.clap > 1)
         return 0;
     for (i = 0; i < NP; i++)
         if (set.v[i] < P_MIN[i] || set.v[i] > P_MAX[i] || set.wob[i] > 100 || (set.wob[i] && !wob_ok(i)))
@@ -166,6 +181,12 @@ static void cfg_push(void)               /* the values (with wobble) to the engi
     sb_cfg.pattern = set.pattern;
     sb_cfg.run = set.run;
     sb_cfg.kick_on = set.kick;
+    sb_cfg.density = live[P_DENSITY];
+    sb_cfg.cplace = (uint8_t)(set.clap ? set.v[P_CPLACE] + 1u : 0u);
+    sb_cfg.clap = live[P_CLAP];
+    sb_cfg.cfilter = live[P_CFILTER];
+    sb_cfg.ctail = live[P_CTAIL];
+    sb_cfg.csend = live[P_CSEND];
     sb_cfg.grit = live[P_GRIT];
     sb_cfg.slevel = live[P_SLEVEL];
     sb_cfg.ssend = live[P_SSEND];
@@ -224,7 +245,9 @@ static struct {
     uint32_t msg_until;
     uint32_t held, btn;                  /* keys down (after the bounce filter); buttons held */
     uint32_t pend_off[NKEYS];            /* a sensed key let go then, not yet passed on (0: none) */
-    int8_t page;                         /* the latched page (-1: the main knobs) */
+    int8_t page;                         /* the page whose button is held (-1: the main knobs) */
+    uint8_t turned;                      /* a knob turned since that button went down */
+    uint32_t page_ms;
     uint8_t lfo, redraw, redraw_ring, redraw_keys, redraw_tabs;
     uint32_t xruns_at, kick_ms, kicks_seen, ping_ms, pings_seen;
 } ui;
@@ -343,6 +366,17 @@ static void key_down(uint32_t k)
             siren_press(v);
         return;
     }
+    if (n == 63) {                       /* D#4: a clap, by hand */
+        sb_clap_hit();
+        return;
+    }
+    if (n == 66) {                       /* F#4: the clap on its own, on / off */
+        set.clap = (uint8_t)!set.clap;
+        set_dirty = 1;
+        cfg_push();
+        app_say(set.clap ? "CLAP ON" : "CLAP OFF", set.clap ? CP_NAME[set.v[P_CPLACE]] : "");
+        return;
+    }
     fx = GLITCH[n % 12];
     if (fx < 0)
         return;
@@ -382,6 +416,11 @@ static void value_text(int p, int32_t v, char *tt)
     if (p == P_ETIME) {
         tt[0] = 0;
         text_cat(tt, ET_NAME[v < 0 ? 0 : v > 3 ? 3 : v]);
+        return;
+    }
+    if (p == P_CPLACE) {
+        tt[0] = 0;
+        text_cat(tt, CP_NAME[v < 0 ? 0 : v >= SB_NCLAP - 1 ? SB_NCLAP - 2 : v]);
         return;
     }
     if (p == P_SBURST) {
@@ -442,6 +481,25 @@ static int knob_param(int k)
     return ui.page >= 0 ? PAGE[ui.page][k] : MAIN[k];
 }
 
+static void meter(void)                  /* for testing: the busiest block since the last look */
+{
+    char a[32], b[32], v[12];
+    a[0] = b[0] = 0;
+    text_cat(a, "CPU PEAK ");
+    int_text((int32_t)(sb_busy_us * 100u / 5805u), v);
+    text_cat(a, v);
+    text_cat(a, "%");
+    text_cat(b, "DROPOUTS ");
+    int_text((int32_t)(plat_xruns() - ui.xruns_at), v);
+    text_cat(b, v);
+    text_cat(b, " KICKS ");
+    int_text((int32_t)sb_kicks, v);
+    text_cat(b, v);
+    ui.xruns_at = plat_xruns();
+    sb_prof_reset();
+    app_say(a, b);
+}
+
 static void input(void)
 {
     uint32_t k, btn = plat_buttons(), now = plat_ms(), raw;
@@ -487,14 +545,15 @@ static void input(void)
         uint32_t bit = 1u << k;
         if (!(btn & bit) || (ui.btn & bit))
             continue;
-        {                                /* a page button: its page, or back to the main knobs */
+        {                                /* a page button held: its page */
             int pg;
             for (pg = 0; pg < NPAGE; pg++)
                 if (PAGE_BTN[pg] == k)
                     break;
             if (pg < NPAGE) {
-                ui.page = (int8_t)(ui.page == pg ? -1 : pg);
-                app_say(ui.page < 0 ? "MAIN KNOBS" : PAGE_NAME[pg], "");
+                ui.page = (int8_t)pg;
+                ui.page_ms = plat_ms();
+                ui.turned = 0;
                 ui.redraw = ui.redraw_tabs = 1;
                 continue;
             }
@@ -530,24 +589,6 @@ static void input(void)
             app_say("PATTERN", sb_pat_name(set.pattern));
             ui.redraw_ring = 1;
             break;
-        case B_HOME: {                   /* the meter, for testing: the busiest block since the last press */
-            char a[32], b[32], v[12];
-            a[0] = b[0] = 0;
-            text_cat(a, "CPU PEAK ");
-            int_text((int32_t)(sb_busy_us * 100u / 5805u), v);
-            text_cat(a, v);
-            text_cat(a, "%");
-            text_cat(b, "DROPOUTS ");
-            int_text((int32_t)(plat_xruns() - ui.xruns_at), v);
-            text_cat(b, v);
-            text_cat(b, " KICKS ");
-            int_text((int32_t)sb_kicks, v);
-            text_cat(b, v);
-            ui.xruns_at = plat_xruns();
-            sb_prof_reset();
-            app_say(a, b);
-            break;
-        }
         case B_SAVE:
             if (plat_store_save(OBJ_SETTINGS, &set, sizeof set) == 0) {
                 set_dirty = 0;
@@ -560,6 +601,20 @@ static void input(void)
             break;
         }
         ui.redraw = 1;
+    }
+    /* a page button let go: back to the main knobs (or to another page button still held). HOME tapped with no knob
+     * turned: the meter */
+    for (k = 0; k < NPAGE; k++) {
+        uint32_t bit = 1u << PAGE_BTN[k];
+        if ((ui.btn & bit) && !(btn & bit) && ui.page == (int8_t)k) {
+            int o;
+            if (k == PG_CLAP && !ui.turned && plat_ms() - ui.page_ms < 400u)
+                meter();
+            ui.page = -1;
+            for (o = 0; o < NPAGE; o++)
+                if (btn & (1u << PAGE_BTN[o]))
+                    ui.page = (int8_t)o;
+        }
     }
     if (btn != ui.btn)
         ui.redraw = ui.redraw_tabs = 1;
@@ -582,12 +637,13 @@ static void input(void)
     for (k = 0; k < 4; k++)
         if ((d = plat_enc((int)(EN_K1 + k))) != 0) {
             int p = knob_param((int)k);
+            ui.turned = 1;
             knob_turn(p, d);
         }
     /* the lights: the latched layers' keys, the held keys; PLAY while the pattern runs, ARP with the kick on, GLO
      * and LFO while held, SAVE when there's something to save */
     {
-        uint32_t keys = ui.held, b;
+        uint32_t keys = ui.held | (set.clap ? 1u << (66 - 53) : 0u), b;
         b = (set.run ? 1u << B_PLAY : 0u) | (set.kick ? 1u << B_ARP : 0u) | (ui.page >= 0 ? 1u << PAGE_BTN[ui.page] : 0u)
             | (ui.lfo ? 1u << B_LFO : 0u) | (set_dirty ? 1u << B_SAVE : 0u);
         plat_glow(1);
@@ -632,7 +688,9 @@ static void draw_top(void)
             c = C_SCORAL;
         if (sn_knobs >= 0)
             c = C_SCORAL;
-        if (p == P_ETIME) {
+        if (p == P_CPLACE) {
+            cv_text(kx, 0, &FONT_XS, CP_SHORT[set.v[p] < SB_NCLAP - 1 ? set.v[p] : 0], ui.lfo ? C_SAQUA : C_SDIM);
+        } else if (p == P_ETIME) {
             cv_text(kx, 0, &FONT_XS, ET_SHORT[set.v[p] & 3], ui.lfo ? C_SAQUA : C_SDIM);
         } else {
             cv_text(kx, 0, &FONT_XS, P_NAME[p], ui.lfo ? C_SAQUA : C_SDIM);
@@ -724,15 +782,16 @@ static void draw_ring(void)
     cv_blit(0, 30);
 }
 
+static const char *const TAB_NAME[NPAGE] = {"LOOP", "MIX", "KICK", "CLAP", "ECHO", "TOP", "ALL"};
 static void draw_tabs(void)              /* the GLO pages, the one SELECT picked lit (bright while GLO is held) */
 {
     int i;
     cv_begin(240, 20, C_SBG);
     for (i = 0; i < NPAGE; i++) {
-        int32_t x = 2 + i * 40;
+        int32_t x = 1 + i * 34;
         int on = i == ui.page;
-        cv_rect(x, 2, 38, 16, on ? C_SAQUA : C_SPANEL);
-        cv_text(x + (38 - text_w(&FONT_XS, PAGE_NAME[i])) / 2, 2, &FONT_XS, PAGE_NAME[i],
+        cv_rect(x, 2, 32, 16, on ? C_SAQUA : C_SPANEL);
+        cv_text(x + (32 - text_w(&FONT_XS, TAB_NAME[i])) / 2, 2, &FONT_XS, TAB_NAME[i],
                 on ? C_SBG : C_SDIM);
     }
     cv_blit(0, 182);
@@ -840,7 +899,9 @@ int app_expect(const char *what, int *got)
              {"res", P_RES}, {"len", P_LEN}, {"lfilter", P_LFILTER}, {"hiss", P_HISS}, {"kick_level", P_KICK},
              {"nsend", P_NSEND}, {"etime", P_ETIME}, {"dark", P_DARK}, {"tempo", P_TEMPO}, {"master", P_MASTER},
              {"sburst", P_SBURST}, {"ssend", P_SSEND}, {"grit", P_GRIT}, {"sgrit", P_SGRIT},
-             {"sspeed", P_SSPEED}, {"spitch", P_SPITCH}};
+             {"sspeed", P_SSPEED}, {"spitch", P_SPITCH}, {"density", P_DENSITY}, {"pressure_sub", P_PRESSURE},
+             {"cplace", P_CPLACE}, {"clap_level", P_CLAP}, {"cfilter", P_CFILTER}, {"ctail", P_CTAIL},
+             {"csend", P_CSEND}, {"pings", P_PINGS}, {"swing", P_SWING}, {"lfilter_max", P_LFILTER}};
     unsigned i;
     for (i = 0; i < sizeof V / sizeof V[0]; i++) {
         if (!strcmp(what, V[i].name)) {
@@ -884,6 +945,10 @@ int app_expect(const char *what, int *got)
         *got = (int)sb_limited;
     else if (!strcmp(what, "slicer"))
         *got = sl_shown;
+    else if (!strcmp(what, "clap"))
+        *got = set.clap;
+    else if (!strcmp(what, "claps"))
+        *got = (int)sb_claps;
     else if (!strcmp(what, "siren_knobs"))
         *got = sn_knobs;
     else if (!strcmp(what, "siren_on"))

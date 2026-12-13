@@ -66,6 +66,7 @@ void sb_fx(int fx, int on);
 /* the sirens, held: down starts a burst (and keeps it going while held), up lets the burst finish */
 enum { SN_WAIL, SN_ZAP, SN_ALARM, SN_RISE, SN_N };
 void sb_siren(int mode, int on);
+void sb_clap_hit(void);                  /* a clap now, by hand */
 extern volatile uint8_t sb_siren_on;     /* a siren sounding */
 
 /* for the screen and the tests */
