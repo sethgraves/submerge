@@ -3,24 +3,24 @@
 /* SUBMERGED for the FM-1: the app. The browser sketch (Submerged sketch) is the reference for the sound; the panel
  * is AMBI-DUB's way of playing (sethgraves/fm1-fog): ride a few knobs like a dub engineer, nothing rides them for you.
  *
- *   K1 FILTER  K2 WATER  K3 ECHO  K4 DENSITY             the main knobs
+ *   K1 FILTER  K2 WATER  K3 ECHO  K4 LENGTH (the chord's hit length)   the main knobs; SELECT resonance
  *   The page buttons, held: K1..K4 play that page while the button is held (let go: the main knobs)
- *     ENV   LOOP    resonance, hit length, layer filter, the sub drone (PRESSURE)
+ *     ENV   LOOP    density (the chance a hit plays the chord), layer filter, the sub drone, the tape bed
  *     EDIT  MIX     the loop's level, the loop into the echo, ticks, the clap's level
  *     SEL   KICK    level, tail, saturation, into the echo
  *     HOME  CLAP    where it lands, muffle, tail, into the echo (HOME tapped with no knob turned: the meter)
  *     FX    ECHO    time (1/8, dotted 1/8, 1/4, dotted 1/4), darkness, wow, the water's drift
  *     REC   TOP     a siren tap's burst length, the sirens' level, sonar pings, GRIT (the top crushed)
- *     GLO   ALL     swing, wobble speed, the tape bed (hiss), output (the soft clip's drive)
- *   LFO held + a knob: that knob's wobble depth instead of its value (FILTER, WATER, ECHO, DENSITY, the sub drone,
- *     resonance, hit length and layer filter wobble; 0: still)
+ *     GLO   ALL     tempo, swing, wobble speed, output (the soft clip's drive)
+ *   LFO held + a knob: that knob's wobble depth instead of its value (FILTER, WATER, ECHO, LENGTH, resonance on
+ *     SELECT, density, layer filter and the sub drone wobble; 0: still)
  *   F3 NOISE  G3 METAL  A3 BUBBLES: the layers, while held; a layer key held + K1: the layer filter
  *   F#3 WAIL  G#3 ZAP  A#3 ALARM  B3 RISE: the sirens, a burst on a tap, on while held. A siren key held: K1 the
  *     sirens' speed, K2 their pitch, K3 their grit, K4 into the echo
  *   D#4 a clap, played by hand  F#4 the clap on its own (where CLAP says) on / off (lit while on)
  *   Middle C and up: AMBI-DUB's glitch keys, held: C Stutter, D Slow stutter, E Reverse, F Lossy, G Dropout, A Echo
  *     throw, B Filter dive, C# Slicer (every octave)
- *   SELECT the tempo  PRESET the chord's shape  OCT- / OCT+ its octave  SEQ the pattern  ALGORITHM the root
+ *   SELECT resonance  PRESET the chord's shape  OCT- / OCT+ its octave  SEQ the pattern  ALGORITHM the root
  *   ARP the kick on / off  PLAY the pattern on / off (the echo rings on)  SAVE the power-on sound
  *
  * The keys: their analog readings at the stock depth, and a key back down within 50 ms of letting go is the same
@@ -63,17 +63,17 @@ static const uint8_t P_MAX[NP] = {100, 100, 100, 100, 100, 100, 150, 125, 100, 1
                                   SB_NCLAP - 2, 100, 100, 150, 150};
 static const uint8_t P_STEP[NP] = {2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 1, 2, 2, 2, 1, 2, 2, 2,
                                    1, 2, 2, 2, 2, 2, 2, 1, 2, 2, 2, 2};
-static const uint8_t MAIN[4] = {P_FILTER, P_WATER, P_ECHO, P_DENSITY};
+static const uint8_t MAIN[4] = {P_FILTER, P_WATER, P_ECHO, P_LEN};
 #define NPAGE 7
 enum { PG_LOOP, PG_MIX, PG_KICK, PG_CLAP, PG_ECHO, PG_TOP, PG_GLOBAL };
 static const char *const PAGE_NAME[NPAGE] = {"LOOP", "MIX", "KICK", "CLAP", "ECHO", "TOP", "ALL"};
-static const uint8_t PAGE[NPAGE][4] = {{P_RES, P_LEN, P_LFILTER, P_PRESSURE},
+static const uint8_t PAGE[NPAGE][4] = {{P_DENSITY, P_LFILTER, P_PRESSURE, P_HISS},
                                        {P_NOISE, P_NSEND, P_HATS, P_CLAP},
                                        {P_KICK, P_TAIL, P_KDRIVE, P_KSEND},
                                        {P_CPLACE, P_CFILTER, P_CTAIL, P_CSEND},
                                        {P_ETIME, P_DARK, P_WOW, P_MOTION},
                                        {P_SBURST, P_SLEVEL, P_PINGS, P_GRIT},
-                                       {P_SWING, P_WSPEED, P_HISS, P_MASTER}};
+                                       {P_TEMPO, P_SWING, P_WSPEED, P_MASTER}};
 static const uint8_t PAGE_BTN[NPAGE] = {B_ENV, B_EDIT, B_SEL, B_HOME, B_FX, B_REC, B_GLO};   /* each page's button */
 static const uint8_t SIREN_KNOBS[4] = {P_SSPEED, P_SPITCH, P_SGRIT, P_SSEND};   /* a siren key held */
 static const char *const SN_NAME[SN_N] = {"WAIL", "ZAP", "ALARM", "RISE"};
@@ -438,6 +438,8 @@ static void value_text(int p, int32_t v, char *tt)
 static void knob_turn(int p, int32_t d)
 {
     char tt[32];                         /* "LAYER FILTER WOBBLE" and the like */
+    if (p == P_RES)
+        ui.redraw_ring = 1;              /* (its readout by the chord) */
     if (ui.lfo) {                        /* LFO held: the knob's wobble depth */
         int32_t w;
         if (!wob_ok(p)) {
@@ -620,8 +622,8 @@ static void input(void)
         ui.redraw = ui.redraw_tabs = 1;
     ui.btn = btn;
     /* the encoders */
-    if ((d = plat_enc(EN_SELECT)) != 0)   /* the tempo */
-        knob_turn(P_TEMPO, d);
+    if ((d = plat_enc(EN_SELECT)) != 0)   /* the chord's resonance (LFO held: its wobble) */
+        knob_turn(P_RES, d);
     if ((d = plat_enc(EN_PRESET)) != 0) {   /* the chord's shape */
         set.shape = (uint8_t)(((int32_t)set.shape + d % SB_NSHAPE + SB_NSHAPE) % SB_NSHAPE);
         set_dirty = 1;
@@ -773,6 +775,12 @@ static void draw_ring(void)
     cv_text(130, 26, &FONT_B, tt, C_SAQUA);
     tt[0] = 0;
     text_cat(tt, OCT_NAME[set.oct]);
+    text_cat(tt, "  RES ");              /* resonance (on SELECT), where it is with its wobble */
+    {
+        char v[8];
+        int_text((int32_t)(live[P_RES] + 0.5f), v);
+        text_cat(tt, v);
+    }
     if (!sb_siren_on)
         cv_text(130, 46, &FONT_XS, tt, C_SDIM);
     if (sb_siren_on)

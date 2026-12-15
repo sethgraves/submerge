@@ -25,7 +25,8 @@ Working name, in development: there's no release yet.
 | K1 FILTER | the chord's low-pass, dark to bright |
 | K2 WATER | how deep it sinks: a low-pass and phasing over everything |
 | K3 ECHO | AMBI-DUB's echo knob: 0 to 50 brings it in, 50 to 85 longer tails, past 85 it spirals. Pull it back and it settles |
-| K4 DENSITY | the chance each hit plays the chord: 100 every one, lower and the chord drops out at random (the layers keep every hit) |
+| K4 LENGTH | how long each chord hit rings |
+| SELECT | the chord's resonance (shown by the chord on the screen) |
 
 | Keys | |
 | --- | --- |
@@ -39,17 +40,16 @@ Working name, in development: there's no release yet.
 
 | Hold | Page | K1 | K2 | K3 | K4 |
 | --- | --- | --- | --- | --- | --- |
-| ENV | LOOP | resonance | hit length | layer filter | sub drone (pressure) |
+| ENV | LOOP | density: the chance each hit plays the chord (the layers keep every hit) | layer filter | sub drone (pressure) | tape bed |
 | EDIT | MIX | loop level | loop into the echo | ticks | clap level |
 | SEL | KICK | level | tail | saturation | into the echo |
 | HOME | CLAP | where it lands: every other 3, every 3, 2 and 4, 3 and a ghost, every fourth 3 | muffle | tail | into the echo |
 | FX | ECHO | time (1/8, dotted 1/8, 1/4, dotted 1/4) | darkness | wow | water drift |
 | REC | TOP | a siren tap's length (1/16 to 1/4) | the sirens' level | sonar pings | GRIT: everything but the kick and sub crushed |
-| GLO | ALL | swing | wobble speed | tape bed | output |
+| GLO | ALL | tempo (80 to 140) | swing | wobble speed | output |
 
 | Other controls | |
 | --- | --- |
-| SELECT | tempo (80 to 140) |
 | PRESET | the chord: MINOR 7, MINOR 9, FOURTHS, FIFTH |
 | OCT- / OCT+ | the chord's octave: LOW, MID, HIGH |
 | SEQ | the pattern: PRESSURE, BALLAST, BIOKINETIC, SPARSE |
@@ -61,7 +61,7 @@ Working name, in development: there's no release yet.
 | HOME, tapped | a meter for testing: the busiest moment's CPU, dropouts and kicks |
 
 **Wobble:** hold LFO and turn a knob to set how much it wobbles instead of its value. It works on FILTER, WATER, ECHO,
-DENSITY, and on resonance, hit length, layer filter and the sub drone (with ENV held too). 0 is still.
+LENGTH, resonance (turn SELECT), and density, layer filter and the sub drone (with ENV held too). 0 is still.
 
 Power-on sound: the sketch's. F, 100 bpm, MINOR 7, PRESSURE pattern, the kick on, the clap on every other 3, FILTER
 wobbling a little.

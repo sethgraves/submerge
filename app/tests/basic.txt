@@ -30,7 +30,9 @@ turn K2 -5
 turn K4 -5
 expect filter 55
 expect water 30
-expect density 90
+expect len 35
+turn SELECT -5
+expect res 45
 # the layers, while held: F3 (key 0) NOISE; a tap is a moment of it and nothing stays on
 key 0 down
 wait 600
@@ -65,10 +67,10 @@ expect bubbles_on 0
 press ENV
 expect page 0
 turn K1 -5
-turn K4 5
+turn K3 5
 release ENV
 expect page -1
-expect res 45
+expect density 90
 expect pressure_sub 65
 expect filter 55
 turn K1 1
@@ -132,27 +134,29 @@ expect clap 1
 # GLO the GLOBAL page: swing; SELECT the tempo, down to its floor (wherever the knobs are)
 press GLO
 expect page 6
-turn K1 5
+turn K2 5
+turn K1 -60
 release GLO
 expect swing 30
-turn SELECT -60
 expect tempo 80
 wait 4000
 expect bad 0
-# LFO held: FILTER's wobble depth, not its value; DENSITY's; resonance's with ENV held
+# LFO held: FILTER's wobble depth, not its value; LENGTH's; resonance's on SELECT; density's with ENV held
 press LFO
 turn K1 10
 turn K4 10
+turn SELECT 10
 release LFO
 expect wob_filter 45
-expect wob_density 20
+expect wob_len 20
+expect wob_res 20
 expect filter 55
 press ENV
 press LFO
 turn K1 10
 release LFO
 release ENV
-expect wob_res 20
+expect wob_density 20
 expect page -1
 # the chord's shape, OCT+ and OCT- its octave (to its ends), the pattern, the root, the kick, PLAY
 turn PRESET 1
